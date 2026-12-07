@@ -19,7 +19,7 @@ export type Context = {
 };
 export const Workspace = createContext<Context>(null!);
 export const useDesk = () => useContext(Workspace);
-export function useData<T = any>(path: string, initial: T) {
+export function useData<T = any>(path: string, initial: T, pollMs?: number) {
   const { space, version } = useDesk();
   const [state, set] = useState<{ data: T; error: string; loading: boolean }>({
     data: initial,
@@ -29,15 +29,24 @@ export function useData<T = any>(path: string, initial: T) {
   useEffect(() => {
     let live = true;
     set((s) => ({ ...s, loading: true, error: "" }));
-    api(path, space)
-      .then((data) => live && set({ data, error: "", loading: false }))
-      .catch(
-        (e) => live && set({ data: initial, error: e.message, loading: false }),
-      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function fetchData() {
+      api(path, space)
+        .then((data) => live && set({ data, error: "", loading: false }))
+        .catch(
+          (e) =>
+            live && set({ data: initial, error: e.message, loading: false }),
+        )
+        .finally(() => {
+          if (live && pollMs) timer = setTimeout(fetchData, pollMs);
+        });
+    }
+    fetchData();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [path, space, version]);
+  }, [path, space, version, pollMs]);
   return state;
 }
 export function Modal({

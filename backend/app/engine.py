@@ -69,6 +69,8 @@ def finances(item, resale, fee: Fee, min_roi=50):
         else item.get("asking_price")
     )
     fields = ["shipping", "purchase_tax", "buyer_fees", "cleaning"]
+    if item.get("handling") is not None or item.get("marketplace") == "ShopGoodwill":
+        fields.append("handling")
     missing = [key for key in fields if item.get(key) is None]
     result = {
         "net_proceeds": proceeds,
@@ -116,6 +118,25 @@ def finances(item, resale, fee: Fee, min_roi=50):
 
 
 def match(item, sale):
+    if (item.get("item_type") or sale.get("item_type")) and normalized(
+        item.get("item_type")
+    ) != normalized(sale.get("item_type")):
+        return 0
+    if item.get("market_region", "US") != sale.get("market_region", "US"):
+        return 0
+    if (
+        (
+            normalized(item.get("category")) in ("sneakers", "shoes", "footwear")
+            or item.get("marketplace") in ("StockX", "GOAT")
+        )
+        and item.get("condition")
+        and sale.get("condition")
+    ):
+        new = {"new", "new with tags", "new in box", "brand new", "deadstock"}
+        if (normalized(item["condition"]) in new) != (
+            normalized(sale["condition"]) in new
+        ):
+            return 0
     if sale.get("excluded") or sale["currency"] != item["currency"]:
         return 0
     for k in ["brand", "model", "style_code", "category", "collaboration"]:
@@ -264,7 +285,11 @@ def evaluate(item, sales, prefs, spent=0):
     matched = [s for s in sales if match(item, s)]
     for market in sorted({s["marketplace"] for s in matched}):
         fee = prefs.fees.get(market, Fee())
-        if not fee.enabled or fee.currency != item["currency"]:
+        if (
+            not fee.enabled
+            or fee.currency != item["currency"]
+            or fee.region.upper() != item.get("market_region", "US")
+        ):
             continue
         ev = evidence(item, [s for s in matched if s["marketplace"] == market], prefs)
         if ev["expected"] is None:
@@ -440,8 +465,11 @@ def evaluate(item, sales, prefs, spent=0):
                 report["max_roi_purchase"],
                 report["max_purchase"] - prefs.min_profit,
                 max_price,
-                prefs.daily_budget - D(str(spent)) - extras,
-                prefs.individual_budget - extras,
+                prefs.daily_budget
+                - D(str(spent))
+                - extras
+                - D(str(item.get("handling") or 0)),
+                prefs.individual_budget - extras - D(str(item.get("handling") or 0)),
             ),
         )
     return {
@@ -451,6 +479,26 @@ def evaluate(item, sales, prefs, spent=0):
         "intended_destination": item.get("destination"),
         "score": score,
         "high_confidence": bool(known),
+        "opportunity_status": (
+            "High confidence"
+            if known
+            else "Rejected"
+            if item.get("availability") == "ended"
+            or item.get("dismissed")
+            or (profit is not None and profit <= 0)
+            else "Requires manual review"
+            if any(
+                r in risks
+                for r in (
+                    "Possible counterfeit",
+                    "Uncertain product identity",
+                    "Visible or reported damage",
+                )
+            )
+            else "Speculative"
+            if report["verified_count"] < prefs.min_verified
+            else "Potential"
+        ),
         "risks": risks,
         "breakdown": breakdown,
         "recommended_max": bid,

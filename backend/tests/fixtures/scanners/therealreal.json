@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "item_id": "fixture-13",
+    "designer": "Example",
+    "authentication_claim": "Seller reports an inspection",
+    "price": 88
+  }
+]

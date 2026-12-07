@@ -1,0 +1,11 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "product_id": "fixture-01",
+    "listing_price": "$45.99",
+    "originalPrice": 68
+  }
+]

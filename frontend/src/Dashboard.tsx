@@ -343,10 +343,14 @@ export function Opportunities({ name }: { name: string }) {
     offset: String(page * 24),
     limit: "24",
   });
-  const { data, error } = useData<Row>("opportunities?" + params, {
-    items: [],
-    total: 0,
-  });
+  const { data, error } = useData<Row>(
+    "opportunities?" + params,
+    {
+      items: [],
+      total: 0,
+    },
+    30000,
+  );
   return (
     <>
       <Title
@@ -461,6 +465,7 @@ export function Opportunities({ name }: { name: string }) {
               "discovered",
               "auction_end",
               "recent_sales",
+              "acquisition",
             ].map((k) => (
               <option key={k} value={k}>
                 Sort by {k.replaceAll("_", " ")}

@@ -310,7 +310,7 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
               <div className="pills slim">
                 <Badge>{r.marketplace}</Badge>
                 <Badge tone={r.high_confidence ? "green" : "amber"}>
-                  {r.high_confidence ? "Qualified" : "Speculative"}
+                  {r.opportunity_status}
                 </Badge>
               </div>
               <h2>{r.title}</h2>
@@ -341,6 +341,35 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
               </button>
             )}
           </div>
+          {r.price_history?.length > 0 && (
+            <details>
+              <summary>Observed prices and availability</summary>
+              {r.price_history.map((h: Row) => (
+                <p key={h.observed}>
+                  {new Date(h.observed).toLocaleString()} ·{" "}
+                  {money(
+                    h.current.current_bid ?? h.current.asking_price,
+                    h.current.currency,
+                    2,
+                  )}{" "}
+                  {h.percent != null && " (" + h.percent + "%)"} ·{" "}
+                  {h.current.availability} · Shipping{" "}
+                  {money(h.current.shipping, h.current.currency, 2)} ·{" "}
+                  {h.source}
+                </p>
+              ))}
+            </details>
+          )}
+          {r.physical_sources?.length > 1 && (
+            <details>
+              <summary>Other sources · lowest asking price first</summary>
+              {r.physical_sources.map((s: Row, i: number) => (
+                <p key={i}>
+                  {s.marketplace} · {symbol(s.price)} <LinkOut href={s.url} />
+                </p>
+              ))}
+            </details>
+          )}
           {buy && (
             <form
               className="inlineform"

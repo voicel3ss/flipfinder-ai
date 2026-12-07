@@ -1,0 +1,12 @@
+- name: Misspelled brands
+  mode: misspelling
+  enabled: true
+  queries: [Carhart, Carharttt, Stusy, Stussey, Supremee, Arcteryx, Arc Teryx, Comme des Garcon, Comme de Garcons, Newbalance, Margela, Viviene Westwood]
+- name: Product families
+  mode: known
+  enabled: true
+  queries: [Carhartt J97, Carhartt J01, CDG Converse, Diesel vintage jeans, Evisu jeans, JNCO jeans, Vivienne Westwood, Maison Margiela GAT, Rick Owens sneakers]
+- name: Exploration phrases
+  mode: exploration
+  enabled: true
+  queries: [old workwear jacket, old graphic T-shirt, old sports jacket, old sneakers, vintage sweatshirt, old concert shirt, retro racing jacket]

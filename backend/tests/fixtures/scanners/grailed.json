@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "listing_id": "fixture-05",
+    "designer": "Example label",
+    "item_name": "Worker jacket",
+    "garment_measurements": "Chest 44 in",
+    "price": 50
+  }
+]

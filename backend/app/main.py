@@ -13,12 +13,23 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import Field, ValidationError
-from sqlalchemy import text
+from sqlalchemy import select, text
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import services
 from .catalog import delete_demo, ingest, initialize, parse_file, prefs, source_key
-from .database import Record, Session, digest, lookup, public, put, records
+from .database import (
+    PriceObservation,
+    Record,
+    Session,
+    digest,
+    lookup,
+    public,
+    put,
+    records,
+)
+from .scrapers import manager as scanner
+from .scrapers.registry import ADAPTERS
 from .engine import cents, normalized
 from .marketplaces import IntegrationError, connections, ebay
 from .schema import (
@@ -33,7 +44,7 @@ from .schema import (
     Space,
     Watchlist,
 )
-from .vision import diagnostics, embed, image_path, store_image
+from .vision import diagnostics, embed, image_embedding, image_path, store_image
 
 
 @asynccontextmanager
@@ -141,6 +152,36 @@ def one_report(db, space, row, changes=None):
             and match(report, candidate)
         ):
             active[candidate["marketplace"]] += 1
+    report["price_history"] = [
+        {"observed": h.observed, **h.changes}
+        for h in db.scalars(
+            select(PriceObservation)
+            .where(PriceObservation.listing_id == row.id)
+            .order_by(PriceObservation.id.desc())
+            .limit(50)
+        )
+    ]
+    ref = row.payload.get("physical_item_ref")
+    if ref:
+        sources = [
+            r.payload
+            for r in records(db, space, "listing")
+            if r.payload.get("physical_item_ref") == ref
+            and r.payload.get("availability") == "available"
+            and r.payload["currency"] == report["currency"]
+        ]
+        report["physical_sources"] = sorted(
+            [
+                {
+                    "marketplace": s["marketplace"],
+                    "url": s.get("url"),
+                    "price": s["asking_price"],
+                }
+                for s in sources
+                if s.get("asking_price") is not None
+            ],
+            key=lambda s: Decimal(s["price"]),
+        )
     report["active_competition"] = active
     return report
 
@@ -265,6 +306,7 @@ def opportunities(
         "discovered",
         "auction_end",
         "recent_sales",
+        "acquisition",
     ] = "score",
     direction: Literal["asc", "desc"] = "desc",
     offset: int = Query(0, ge=0),
@@ -766,6 +808,119 @@ def export(
     )
 
 
+def adapter_for(slug):
+    if slug not in ADAPTERS:
+        raise HTTPException(404, "Unknown marketplace adapter")
+    return ADAPTERS[slug]
+
+
+@app.get("/api/scanner/discoveries")
+def discoveries(space: Space = "personal", db=DB):
+    return [
+        public(r)
+        for r in records(db, space, "discovery")
+        if r.payload["status"] == "pending"
+    ]
+
+
+@app.post("/api/scanner/discoveries/{identifier}")
+def review_discovery(
+    identifier: int,
+    action: Literal["accept", "dismiss"],
+    space: Space = "personal",
+    db=DB,
+):
+    candidate = record(db, space, "discovery", identifier)
+    data = candidate.payload
+    if action == "accept":
+        existing = lookup(db, space, "brand", normalized(data["brand"]))
+        brand = Brand.model_validate(
+            existing.payload if existing else {"name": data["brand"]}
+        )
+        if data.get("model") and data["model"] not in brand.families:
+            brand.families.append(data["model"])
+        put(db, space, "brand", normalized(brand.name), brand.model_dump(mode="json"))
+    candidate.payload = {**data, "status": action}
+    return public(candidate)
+
+
+@app.get("/api/scanner")
+def scanner_index(space: Space = "personal", db=DB):
+    return scanner.status(db, space)
+
+
+@app.post("/api/scanner/run-all")
+def scanner_run_all(space: Space = "personal", db=DB):
+    queued = []
+    for market in scanner.status(db, space):
+        if market["config"]["enabled"] and market["feed_available"]:
+            scanner.control(db, space, market["slug"], "run")
+            queued.append(market["name"])
+    return {"queued": queued}
+
+
+@app.patch("/api/scanner/{slug}")
+def scanner_config(
+    slug: str, settings: scanner.ScanConfig, space: Space = "personal", db=DB
+):
+    adapter_for(slug)
+    return scanner.save_config(db, space, slug, settings)
+
+
+@app.post("/api/scanner/{slug}/control")
+def scanner_control(
+    slug: str,
+    action: Literal["run", "paused", "stopped"],
+    space: Space = "personal",
+    db=DB,
+):
+    adapter_for(slug)
+    return scanner.control(db, space, slug, action)
+
+
+@app.get("/api/scanner/{slug}/fixture")
+def scanner_fixture(slug: str):
+    adapter_for(slug)
+    return scanner.fixture(slug)
+
+
+@app.post("/api/scanner/{slug}/import")
+async def scanner_import(
+    slug: str,
+    request: Request,
+    format: Literal["html", "json", "csv"],
+    space: Space = "personal",
+    db=DB,
+):
+    adapter = adapter_for(slug)
+    objects = adapter.parse(
+        await request.body(),
+        "." + format,
+        "Manual capture" if space == "personal" else "Demo capture",
+    )
+    started = scanner.now()
+    from time import perf_counter
+
+    timer = perf_counter()
+    counts = scanner.import_batch(db, space, slug, objects)
+    put(
+        db,
+        space,
+        "scraper_run",
+        digest(slug, started),
+        {
+            "slug": slug,
+            "started": started,
+            "status": "manual import",
+            "error": None,
+            "files": 1,
+            "duration_ms": round((perf_counter() - timer) * 1000, 1),
+            **counts,
+        },
+    )
+    return counts
+
+
 @app.get("/api/marketplaces")
 def marketplaces():
     return connections()
@@ -780,6 +935,14 @@ def ai_status(space: Space = "personal", db=DB):
     return diagnostics() | {
         "jobs": jobs[::-1][:30],
         "average_latency": sum(latencies) / len(latencies) if latencies else None,
+        "image_cache_bytes": sum(
+            p.stat().st_size
+            for p in image_path(space, "").parent.glob("*.jpg")
+            if p.is_file()
+        ),
+        "embedding_jobs": [public(r) for r in records(db, space, "embedding_job")][
+            -20:
+        ],
     }
 
 
@@ -817,6 +980,8 @@ def cache_provider_image(identifier: int, space: Space = "personal", db=DB):
     ):
         raise ValueError("No approved eBay image on this listing")
     try:
+        if p.get("image_keys") and image_path(space, p["image_keys"][0]).is_file():
+            return {"key": p["image_keys"][0]}
         key = store_image(db, space, ebay.image(p["image_urls"][0]))
     except IntegrationError as exc:
         raise HTTPException(502, str(exc)) from exc
@@ -886,20 +1051,13 @@ def index_image(
     space: Space = "personal",
     db=DB,
 ):
-    from pathlib import Path
-
     row = record(db, space, kind, identifier)
     if not row.payload["image_keys"]:
         raise ValueError("A local product photo is required")
     key = row.payload["image_keys"][0]
-    vector = embed(db, space, image_key=key)
-    weights = Path(os.environ["OPENCLIP_WEIGHTS"])
-    checkpoint = digest(str(weights.resolve()), weights.stat().st_mtime_ns)
-    row.payload = {
-        **row.payload,
-        "visual_embedding": {"checkpoint": checkpoint, "vector": vector},
-    }
-    return {"dimensions": len(vector), "method": "OpenCLIP cosine"}
+    embedding = image_embedding(db, space, key)
+    row.payload = {**row.payload, "visual_embedding": embedding}
+    return {"dimensions": len(embedding["vector"]), "method": "OpenCLIP cosine"}
 
 
 @app.post("/api/scans/start")

@@ -178,7 +178,27 @@ def infer(db, space, item, prefs):
     ) as client:
         tags = client.get("/api/tags")
         tags.raise_for_status()
-        model = next((m for m in tags.json()["models"] if m["name"] == name), None)
+        installed = {
+            m["name"]: m for m in tags.json()["models"] if not m.get("remote_model")
+        }
+        if name == "auto":
+            larger = psutil.virtual_memory().available > 12 * 2**30 and shutil.which(
+                "nvidia-smi"
+            )
+            choices = (
+                ["qwen3-vl:4b-instruct", "qwen3-vl:2b-instruct"]
+                if larger
+                else ["qwen3-vl:2b-instruct", "qwen3-vl:4b-instruct"]
+            )
+            name = next(
+                (
+                    choice
+                    for choice in choices + ["qwen3-vl:8b-instruct"]
+                    if choice in installed
+                ),
+                name,
+            )
+        model = installed.get(name)
         if not model or model.get("remote_model"):
             raise ValueError("Selected local model is unavailable")
         detail = client.post("/api/show", json={"model": name})
@@ -246,6 +266,15 @@ def infer(db, space, item, prefs):
         }
         put(db, space, "vision_cache", key, value)
         return value
+
+
+def image_embedding(db, space, key):
+    vector = embed(db, space, image_key=key)
+    weights = Path(os.environ["OPENCLIP_WEIGHTS"])
+    return {
+        "checkpoint": digest(str(weights.resolve()), weights.stat().st_mtime_ns),
+        "vector": vector,
+    }
 
 
 def embed(db, space, image_key=None, text=None):

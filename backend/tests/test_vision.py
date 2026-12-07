@@ -14,14 +14,20 @@ def test_installed_ollama_worker_and_cache(client):
     # Use the disposable synthetic workspace and a generated garment illustration.
     photo = (ROOT / "frontend/public/demo/0.webp").read_bytes()
     key = client.post("/api/images?space=demo", content=photo).json()["key"]
-    r = client.post(
-        "/api/analyze?space=demo",
+    receipt = client.post(
+        "/api/scanner/ebay/import?format=json&space=demo",
         json={
             "title": "Synthetic garment illustration",
             "marketplace": "eBay",
+            "external_id": "vision-integration-test",
+            "currency": "USD",
             "image_keys": [key],
         },
     ).json()
+    assert receipt["created"] == 1
+    r = client.get(
+        "/api/listings?space=demo&q=Synthetic%20garment%20illustration"
+    ).json()["items"][0]
     client.patch("/api/settings?space=demo", json={"inference_timeout": 240})
     for iteration in range(2):
         job = client.post(f"/api/listings/{r['id']}/vision?space=demo").json()

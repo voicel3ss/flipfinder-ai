@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "listing_id": "fixture-15",
+    "currentBid": 12,
+    "numberOfBids": 2,
+    "endsAt": "2030-04-01T12:00:00Z"
+  }
+]

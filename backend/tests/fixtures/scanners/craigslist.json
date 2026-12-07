@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "posting_id": "fixture-16",
+    "area": "East Bay",
+    "asking": 35,
+    "posted_at": "2025-10-01T17:00:00Z"
+  }
+]

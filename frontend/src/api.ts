@@ -16,6 +16,7 @@ export const markets = [
   "The RealReal",
   "Etsy",
   "Whatnot",
+  "Craigslist",
 ];
 const base = (import.meta as any).env?.VITE_API_URL || "";
 export function url(path: string, space: Space) {

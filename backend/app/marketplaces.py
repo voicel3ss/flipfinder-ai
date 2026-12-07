@@ -231,6 +231,7 @@ class Ebay:
             else None,
             date_listed=item.get("itemCreationDate"),
             auction="AUCTION" in item.get("buyingOptions", []),
+            bid_count=item.get("bidCount"),
             auction_end=item.get("itemEndDate"),
             current_bid=bid.get("value") if bid.get("currency") == currency else None,
             category=categories[-1]["categoryName"] if categories else None,

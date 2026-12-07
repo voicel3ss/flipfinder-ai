@@ -1,6 +1,20 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.scanner-file {
+  width: 12rem;
+  max-width: 100%;
+  font-size: 0.78rem;
+}
+.scanner-output {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--bg);
+  border-radius: 8px;
+}
+
 :root {
   color-scheme: dark;
   --bg: #101411;

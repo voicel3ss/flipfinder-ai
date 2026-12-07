@@ -21,6 +21,7 @@ MARKETS = [
     "The RealReal",
     "Etsy",
     "Whatnot",
+    "Craigslist",
 ]
 Money = Annotated[
     Decimal, Field(ge=0, le=100000000, decimal_places=2, allow_inf_nan=False)
@@ -48,6 +49,8 @@ def safe_url(value):
 
 
 class Product(Model):
+    item_type: Short | None = None
+    market_region: Annotated[str, Field(pattern="^[A-Z]{2}$")] = "US"
     marketplace: str
     title: Short
     external_id: Short | None = None
@@ -88,6 +91,15 @@ class Product(Model):
 
 
 class Listing(Product):
+    physical_item_ref: Short | None = None
+    original_price: Money | None = None
+    highest_bid: Money | None = None
+    bid_count: int | None = Field(default=None, ge=0)
+    handling: Money | None = None
+    region: Short | None = None
+    distance_miles: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    measurements: Short | None = None
+    source_claim: Short | None = None
     description: str = Field(default="", max_length=12000)
     asking_price: Money | None = None
     shipping: Money | None = None
@@ -117,6 +129,7 @@ class Listing(Product):
 
 
 class Comparable(Product):
+    sale_evidence: Short | None = None
     sale_price: Annotated[Money, Field(gt=0)]
     sale_date: date
     shipping_revenue: Money | None = None
@@ -150,7 +163,7 @@ class Brand(Model):
 
 class Watchlist(Model):
     name: Short
-    mode: Literal["known", "exploration"] = "known"
+    mode: Literal["known", "exploration", "misspelling"] = "known"
     queries: list[Short] = Field(min_length=1, max_length=100)
     enabled: bool = True
 
@@ -180,7 +193,7 @@ class Fee(Model):
 
 class Settings(Model):
     max_price: Money = Decimal(100)
-    min_profit: Money = Decimal(30)
+    min_profit: Money = Decimal(25)
     min_roi: float = Field(default=50, ge=0, le=10000)
     min_verified: int = Field(default=5, ge=1, le=1000)
     min_confidence: int = Field(default=70, ge=0, le=100)
@@ -189,15 +202,14 @@ class Settings(Model):
     preferred_days: int = Field(default=30, ge=1, le=365)
     demand_days: Literal[30, 90, 180, 365] = 90
     profile: Literal["Low-resource", "Balanced", "High-performance"] = "Low-resource"
-    model_name: str = Field(
-        default="qwen3-vl:2b-instruct", pattern=r"^[a-zA-Z0-9_.:-]{1,100}$"
-    )
+    model_name: str = Field(default="auto", pattern=r"^[a-zA-Z0-9_.:-]{1,100}$")
     resolution: int = Field(default=640, ge=224, le=1536)
     max_images: int = Field(default=1, ge=1, le=8)
     inference_timeout: int = Field(default=120, ge=10, le=900)
     concurrency: int = Field(default=1, ge=1, le=4)
     daily_inferences: int = Field(default=12, ge=0, le=500)
     exploration_budget: int = Field(default=3, ge=0, le=100)
+    scanner_vision_percent: int = Field(default=5, ge=0, le=100)
     scan_minutes: int = Field(default=10, ge=5, le=1440)
     request_limit: int = Field(default=4, ge=1, le=40)
     daily_browse_limit: int = Field(default=100, ge=0, le=50000)

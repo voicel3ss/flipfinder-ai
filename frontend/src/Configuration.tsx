@@ -188,6 +188,15 @@ export function Performance() {
               ["NVIDIA GPU / VRAM", d.gpu || "Not detected"],
               ["System RAM", d.ram_gb ? d.ram_gb + " GB" : "—"],
               [
+                "Local image cache",
+                ((d.image_cache_bytes ?? 0) / 1048576).toFixed(1) + " MiB",
+              ],
+              [
+                "Embedding job errors",
+                d.embedding_jobs?.filter((r: Row) => r.status === "failed")
+                  .length ?? 0,
+              ],
+              [
                 "OpenCLIP weights",
                 d.embedding_weights ? "Configured" : "Not configured",
               ],
@@ -290,6 +299,7 @@ const labels: Record<string, string> = {
   daily_budget: "Daily acquisition budget ($)",
   preferred_days: "Preferred resale time (days)",
   daily_inferences: "Daily inference limit",
+  scanner_vision_percent: "Scanner vision allocation (%)",
   concurrency: "Concurrent analyses",
   inference_timeout: "Inference timeout (seconds)",
   resolution: "Maximum image edge (pixels)",
@@ -511,6 +521,7 @@ export function Preferences({
             </Field>
             {nums([
               "daily_inferences",
+              "scanner_vision_percent",
               "concurrency",
               "inference_timeout",
               "resolution",

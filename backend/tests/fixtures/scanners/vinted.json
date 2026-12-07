@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "EUR",
+    "market_region": "FR",
+    "item_id": "fixture-06",
+    "buyer_protection": "2.20",
+    "country_code": "FR",
+    "postage": "3.70",
+    "price": 20
+  }
+]

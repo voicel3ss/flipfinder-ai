@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "item_id": "fixture-09",
+    "pickup_area": "Los Angeles",
+    "distance": 12,
+    "offer_price": 25
+  }
+]

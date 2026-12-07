@@ -1,0 +1,11 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "item_id": "fixture-10",
+    "estimated_retail": 150,
+    "clearance_price": 22
+  }
+]

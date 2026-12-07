@@ -2,6 +2,8 @@
 
 FlipFinder AI is a working local-first MVP for a single reseller. The verified workflow covers importing an item and completed sales, valuing it, recording its acquisition, and recording a completed resale.
 
+The [scanner release report](SCRAPER_STATUS.md) covers the newer marketplace adapters, operating limits and benchmark. The results below describe the initial release.
+
 ## Implemented
 
 | Area | Working features |

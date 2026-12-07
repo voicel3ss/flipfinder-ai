@@ -85,7 +85,7 @@ def test_demo_isolation_and_crud(client):
     assert client.get("/api/opportunities?space=demo").json()["total"] >= 100
     assert client.get("/api/opportunities").json()["total"] == 0
     assert len(client.get("/api/brands").json()) >= 60
-    assert len(client.get("/api/marketplaces").json()) == 15
+    assert len(client.get("/api/marketplaces").json()) == 16
     assert client.get("/api/notifications?space=demo").json() == []
     assert client.post("/api/scans/start?space=demo").status_code == 422
     assert (

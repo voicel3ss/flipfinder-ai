@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "item_id": "fixture-03",
+    "buyer_fee": 2.13,
+    "shipping_cost": 5,
+    "item_price": 22
+  }
+]

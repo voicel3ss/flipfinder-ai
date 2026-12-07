@@ -41,8 +41,10 @@ Money is calculated with decimals. A $35 item with $8 inbound shipping, $3 tax, 
 
 ## Data and integrations
 
+Open **Marketplace Scanner** to import authorized HTML, CSV or JSON, schedule local feeds, review price changes and test all 16 parsers. See the [scanner setup, access matrix and benchmark](SCRAPER_STATUS.md).
+
 - **Demo** starts with 120 distinct listings, 200 completed-sale fixtures, 62 brands and locally drawn synthetic garment illustrations. All fixture prices are invented for testing. Settings can delete demo data. Selecting Personal hides demo data.
-- **Manual and feed imports** support all 15 named marketplaces. A CSV uses its first row for field names. JSON is an array of objects. Files use UTF-8, with up to 2,000 rows and 4 MiB per import. Templates are available in the import panels. Import completed sales separately from active listings.
+- **Manual and feed imports** support all 16 named marketplaces. UTF-8 CSV uses its first row for field names. JSON accepts arrays of records. Imports support up to 2,000 rows and 4 MiB per file. The import panels provide templates.
 - **eBay Browse** provides optional read-only collection. Supply authorized environment-specific application credentials in `.env`. Sandbox results go into the demo workspace. Production results go into Personal. Configuration and access are distinct from successful live verification. See [Marketplace integrations](docs/MARKETPLACE_INTEGRATIONS.md).
 - **Notifications** use an in-app center. Desktop notifications require permission and an open dashboard. Discord requires both an explicitly configured `DISCORD_WEBHOOK_URL` and the personal workspace setting. Demo opportunities never generate purchase alerts.
 - **Local storage** lives in `data/runtime`. Stop the application and copy that directory for a consistent backup. Imported photos are normalized JPEGs stored by content hash. Keep `.env` and local data private. `FLIPFINDER_DATA` can select an alternative data directory.

@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "itemId": "fixture-02",
+    "buyItNowPrice": 90,
+    "currentBidPrice": 26,
+    "bidCount": 4,
+    "itemEndDate": "2030-04-01T12:00:00Z"
+  }
+]

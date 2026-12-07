@@ -2,6 +2,7 @@ import csv
 import io
 import json
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import yaml
 from rapidfuzz.fuzz import ratio
@@ -11,6 +12,7 @@ from .database import (
     ROOT,
     Base,
     Record,
+    PriceObservation,
     Session,
     digest,
     engine,
@@ -25,7 +27,10 @@ from .schema import MARKETS, Brand, Comparable, Fee, Listing, Settings, Watchlis
 
 def prefs(db, space):
     row = lookup(db, space, "settings", "preferences")
-    return Settings.model_validate(row.payload) if row else Settings()
+    settings = Settings.model_validate(row.payload) if row else Settings()
+    if row and settings.fees and "Craigslist" not in settings.fees:
+        settings.fees["Craigslist"] = Fee()
+    return settings
 
 
 def source_key(obj):
@@ -49,8 +54,55 @@ def source_key(obj):
     )
 
 
-def ingest(db, space, objects, stamp=None):
-    brands = [r.payload for r in records(db, space, "brand")]
+def observe(db, row, previous, item):
+    fields = (
+        "asking_price",
+        "current_bid",
+        "shipping",
+        "handling",
+        "buyer_fees",
+        "availability",
+        "currency",
+    )
+    old = {k: previous.get(k) for k in fields}
+    current = {k: item.get(k) for k in fields}
+    if previous and old == current:
+        return
+    price_field = (
+        "current_bid"
+        if item.get("auction") and current["current_bid"] is not None
+        else "asking_price"
+    )
+    before, after = old[price_field], current[price_field]
+    change = None
+    if (
+        old["currency"] == current["currency"]
+        and before
+        and after is not None
+        and Decimal(before)
+    ):
+        change = str(
+            ((Decimal(after) - Decimal(before)) * 100 / Decimal(before)).quantize(
+                Decimal(".01")
+            )
+        )
+    db.add(
+        PriceObservation(
+            listing_id=row.id,
+            observed=item["last_checked"],
+            changes={
+                "previous": old,
+                "current": current,
+                "percent": change,
+                "source": item["provenance"],
+            },
+        )
+    )
+
+
+def ingest(db, space, objects, stamp=None, brands=None):
+    if brands is None:
+        brands = [r.payload for r in records(db, space, "brand")]
     output = []
     for obj in objects:
         kind = "comparable" if isinstance(obj, Comparable) else "listing"
@@ -70,6 +122,10 @@ def ingest(db, space, objects, stamp=None):
                     **existing.payload.get("overrides", {}),
                     "last_checked": now(),
                 }
+                if not updated.get("physical_item_ref") and existing.payload.get(
+                    "physical_item_ref"
+                ):
+                    updated["physical_item_ref"] = existing.payload["physical_item_ref"]
                 if not item["image_keys"] and item[
                     "image_urls"
                 ] == existing.payload.get("image_urls"):
@@ -80,7 +136,18 @@ def ingest(db, space, objects, stamp=None):
                 ):
                     updated.update(vision=None, ai_status="pending", ai_model=None)
                     updated.pop("visual_embedding", None)
+                updated.pop("scanner_fingerprint", None)
+                observe(db, existing, existing.payload, updated)
                 existing.payload = updated
+            elif item.get("sale_evidence") or item.get("provenance") in (
+                "Authorized local export",
+                "Manual capture",
+                "Demo capture",
+            ):
+                existing.payload = {
+                    **item,
+                    "excluded": existing.payload.get("excluded", False),
+                }
             output.append((existing, False))
             continue
         if kind == "listing":
@@ -123,10 +190,32 @@ def ingest(db, space, objects, stamp=None):
                         for a in hashes
                         for b in p.get("image_hashes", [])
                     ):
-                        item["possible_duplicate"] = old.id
+                        same_photos = set(item["image_keys"]) & set(
+                            p.get("image_keys", [])
+                        )
+                        description = normalized(item.get("description", ""))
+                        if (
+                            p["marketplace"] != item["marketplace"]
+                            and len(same_photos) >= 2
+                            and item.get("size")
+                            and item.get("brand")
+                            and item.get("condition") == p.get("condition")
+                            and len(description) >= 60
+                            and description == normalized(p.get("description", ""))
+                        ):
+                            group = p.get("physical_item_ref") or digest(
+                                "physical", old.key
+                            )
+                            old.payload = {**p, "physical_item_ref": group}
+                            item["physical_item_ref"] = group
+                        else:
+                            item["possible_duplicate"] = old.id
                         break
                 item["image_hashes"] = hashes
-        output.append((put(db, space, kind, key, item), True))
+        row = put(db, space, kind, key, item)
+        if kind == "listing":
+            observe(db, row, {}, item)
+        output.append((row, True))
     return output
 
 
@@ -275,6 +364,21 @@ def initialize():
                         normalized(obj.name),
                         obj.model_dump(mode="json"),
                     )
+        if not lookup(db, "system", "migration", "scanner-watchlists-v1"):
+            aliases = yaml.safe_load(
+                (ROOT / "config/search_queries.yaml").read_text(encoding="utf8")
+            )
+            for space in ("demo", "personal"):
+                for raw in aliases:
+                    if not lookup(db, space, "watchlist", normalized(raw["name"])):
+                        put(
+                            db,
+                            space,
+                            "watchlist",
+                            normalized(raw["name"]),
+                            Watchlist(**raw).model_dump(mode="json"),
+                        )
+            put(db, "system", "migration", "scanner-watchlists-v1", {"done": True})
         if not lookup(db, "system", "state", "seed"):
             seed_demo(db)
 

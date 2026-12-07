@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "listing_id": "fixture-11",
+    "styleId": "SYN-001",
+    "lowestAsk": 160,
+    "highestBid": 132,
+    "colorway": "Oat"
+  }
+]

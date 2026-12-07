@@ -21,7 +21,7 @@ ai_lock = Lock()
 running_ai = set()
 
 
-def reports(db, space, only=None, overrides=None):
+def reports(db, space, only=None, overrides=None, rows=None):
     sales = defaultdict(list)
     for r in records(db, space, "comparable"):
         sales[r.payload["currency"]].append(
@@ -38,7 +38,8 @@ def reports(db, space, only=None, overrides=None):
         and r.payload["currency"] == "USD"
     )
     results = []
-    for r in [only] if only is not None else records(db, space, "listing"):
+    targets = [only] if only is not None else rows
+    for r in targets if targets is not None else records(db, space, "listing"):
         item = {**r.payload, "id": r.id, "workspace": space, **(overrides or {})}
         vision = item.get("vision") or {}
         candidates = sorted(
@@ -79,7 +80,11 @@ def notify(db, space, report, settings):
     a, b = settings.quiet_start, settings.quiet_end
     if a is not None and b is not None and (a <= h < b if a <= b else h >= a or h < b):
         return
-    key = str(report["id"])
+    key = (
+        digest("physical-item", report["physical_item_ref"])
+        if report.get("physical_item_ref")
+        else str(report["id"])
+    )
     old = lookup(db, space, "notification", key)
     if old:
         if old.payload["asking_price"] == report["asking_price"] or float(
@@ -102,6 +107,10 @@ def notify(db, space, report, settings):
                 "asking_price",
                 "expected",
                 "score",
+                "roi",
+                "confidence",
+                "destination",
+                "image_keys",
                 "url",
                 "risks",
                 "currency",
@@ -109,6 +118,7 @@ def notify(db, space, report, settings):
         }
         | {
             "listing_id": report["id"],
+            "roi": str(report["roi"]),
             "profit": str(report["profit"]),
             "expected": str(report["expected"]),
             "created": now(),
@@ -143,8 +153,11 @@ def discord_tick():
         row.payload = {**notice, "webhook_status": "sending"}
         identifier = row.id
     message = (
-        f"Resale opportunity · {notice['title']}\nAsk {notice['asking_price']} {notice['currency']} · "
+        f"{notice['title']} · {notice['message']}"
+        if notice.get("message")
+        else f"Resale opportunity · {notice['title']}\nAsk {notice['asking_price']} {notice['currency']} · "
         f"Projected resale {notice['expected']} · Net {notice['profit']} · Score {notice['score']}/100\n"
+        + f"ROI {notice.get('roi', '—')}% · Confidence {notice.get('confidence', '—')} · {notice.get('destination') or 'No destination'}\n"
         + ", ".join(notice["risks"])
         + "\n"
         + (notice["url"] or "")
@@ -192,9 +205,9 @@ def enqueue_vision(db, space, row):
     )
 
 
-def process_candidates(db, space):
+def process_candidates(db, space, rows=None, scanner_batch=False):
     settings = prefs(db, space)
-    scored = reports(db, space)
+    scored = reports(db, space, rows=rows)
     candidates = []
     for item in scored:
         notify(db, space, item, settings)
@@ -231,13 +244,28 @@ def process_candidates(db, space):
         key=lambda r: (r["auction"], r["score"], r["brand_priority"], r["discovered"]),
         reverse=True,
     )
+    remaining = len(candidates)
+    if scanner_batch and settings.auto_vision:
+        credit_row = lookup(db, space, "ai_budget", "scanner")
+        credit = (credit_row.payload["credit"] if credit_row else 0) + len(
+            scored
+        ) * settings.scanner_vision_percent
+        remaining = min(remaining, (credit + 99) // 100)
     exploration = 0
+    used = 0
     for item in candidates:
+        if used >= remaining:
+            break
         if item["hidden_gem"] and exploration >= settings.exploration_budget:
             continue
         if enqueue_vision(db, space, db.get(Record, item["id"])) is None:
             break
         exploration += item["hidden_gem"]
+        used += 1
+    if scanner_batch and settings.auto_vision:
+        put(db, space, "ai_budget", "scanner", {"credit": min(99, credit - used * 100)})
+
+    return sum(item["high_confidence"] for item in scored)
 
 
 def scan_state(db):
@@ -350,7 +378,14 @@ def run_scan():
                 objects = read_feed(path)
                 with Session.begin() as db:
                     count += sum(new for _, new in ingest(db, "personal", objects))
-            queries = [q for w in watches if w["mode"] == "known" for q in w["queries"]]
+            queries = list(
+                dict.fromkeys(
+                    q
+                    for w in watches
+                    if w["mode"] in ("known", "misspelling")
+                    for q in w["queries"]
+                )
+            )
             explore = [
                 q for w in watches if w["mode"] == "exploration" for q in w["queries"]
             ]
@@ -475,6 +510,29 @@ def run_ai(job_id):
                 }
                 return
             row.payload = {**row.payload, **result, "ai_status": "completed"}
+            brands = {
+                normalized(b.payload["name"]) for b in records(db, space, "brand")
+            }
+            vision = result.get("vision") or {}
+            for candidate in vision.get("brand_candidates", []):
+                name = candidate["brand"]
+                key = digest(normalized(name), normalized(vision.get("possible_model")))
+                if normalized(name) not in brands and not lookup(
+                    db, space, "discovery", key
+                ):
+                    put(
+                        db,
+                        space,
+                        "discovery",
+                        key,
+                        {
+                            "brand": name,
+                            "model": vision.get("possible_model"),
+                            "listing_id": row.id,
+                            "status": "pending",
+                            "created": now(),
+                        },
+                    )
             job.payload = {**job.payload, "status": "completed", "finished": now()}
             notify(db, space, reports(db, space, only=row)[0], prefs(db, space))
     except Exception as exc:
@@ -539,7 +597,10 @@ def maintain():
 
 
 def start_workers():
+    from .scrapers.manager import recover
+
     with Session.begin() as db:
+        recover(db)
         for space in ("personal", "demo"):
             for kind in ("scan", "ai_job"):
                 for row in records(db, space, kind):
@@ -565,6 +626,22 @@ def start_workers():
         weeks=1,
         id="sqlite-maintenance",
         replace_existing=True,
+    )
+    from .scrapers.manager import alert_tick, embedding_tick, tick
+
+    scheduler.add_job(
+        embedding_tick,
+        "interval",
+        seconds=3,
+        id="scanner-embeddings",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        alert_tick, "interval", minutes=1, id="scanner-alerts", replace_existing=True
+    )
+
+    scheduler.add_job(
+        tick, "interval", seconds=4, id="marketplace-scanner", replace_existing=True
     )
     scheduler.start()
 

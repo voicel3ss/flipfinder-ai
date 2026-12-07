@@ -431,6 +431,7 @@ export function Watchlists() {
                     <select name="mode" defaultValue={editing.mode}>
                       <option value="known">Known product</option>
                       <option value="exploration">Hidden gem</option>
+                      <option value="misspelling">Misspellings & aliases</option>
                     </select>
                   </Field>
                   <Field name="One search per line">

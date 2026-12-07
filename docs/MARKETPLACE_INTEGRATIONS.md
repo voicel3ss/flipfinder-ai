@@ -1,11 +1,13 @@
 # Marketplace integrations
 
+See the [scanner access matrix and per-market capabilities](../SCRAPER_STATUS.md) for website access, HTML capture formats and scheduled marketplace feeds.
+
 ## Access matrix
 
 | Source | Active data | Completed transactions |
 | --- | --- | --- |
 | eBay | OAuth application token and official Browse search. Sandbox and production have separate credentials and hosts. | Manual entry, own sale, or authorized feed. Browse search supplies active asks. |
-| Depop, Mercari, Poshmark, Grailed, Vinted, ShopGoodwill, Facebook Marketplace, OfferUp, ThredUp, StockX, GOAT, The RealReal, Etsy and Whatnot | Manual entry, CSV/JSON imports, or operator-authorized feed files. | Manual entry, own sale, or authorized feed. |
+| Other 15 marketplaces | Manual entry, HTML captures, CSV/JSON uploads and authorized local feeds. | Manual entry, own sale, or authorized feed. |
 
 ## eBay setup
 
@@ -36,7 +38,7 @@ Set `FLIPFINDER_FEED_DIR` to an absolute directory containing data you have perm
 
 - `listings.csv` or any ordinary CSV/JSON filename contains active listings.
 - Prefix a completed-sale filename with `sales-`, for example `sales-december.json`.
-- Both use the public import schemas and support all 15 marketplace names. Download templates from the corresponding import panel. Date-only values use YYYY-MM-DD. Date-time fields use ISO 8601 with a timezone.
+- Both use the public import schemas and support all 16 marketplace names. Templates are available in the import panels. Date-only values use YYYY-MM-DD. Date-time fields use ISO 8601 with a timezone.
 - Preserve stable external IDs. The fallback deduplication key uses source, title, size, condition and transaction details. Distinct sales with identical fallback fields need distinct external IDs or URLs.
 - Supply photos through the image upload API or the dashboard. JSON can reference returned `image_keys` in the same workspace. Local filesystem paths and arbitrary remote image downloads are unsupported.
 - A batch validates before writing. A scan may commit earlier feed files or pages before a later file fails. Correct the failing input and rerun. Stable IDs make the retry idempotent.

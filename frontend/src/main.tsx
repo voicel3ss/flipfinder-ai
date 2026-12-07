@@ -27,6 +27,7 @@ import { api, day, money, Row, Space } from "./api";
 import { Connections, Performance, Preferences } from "./Configuration";
 import { Opportunities, Overview } from "./Dashboard";
 import { Ledger, Research, Watchlists } from "./Records";
+import { Scanner } from "./Scanner";
 import "./styles.css";
 import { Badge, Empty, Modal, Workspace } from "./ui";
 
@@ -53,6 +54,7 @@ const groups: [string, [string, LucideIcon][]][] = [
   [
     "System",
     [
+      ["Marketplace Scanner", Compass],
       ["Marketplace Connections", Plug],
       ["AI Performance", Cpu],
       ["Settings", Settings2],
@@ -125,9 +127,10 @@ function App() {
             if (localStorage.getItem(k)) continue;
             new Notification("FlipFinder · " + n.title, {
               body:
+                n.message ||
                 "Projected net profit " +
-                money(n.profit, n.currency) +
-                " · Review evidence before purchase",
+                  money(n.profit, n.currency) +
+                  " · Review evidence before purchase",
             });
             localStorage.setItem(k, "1");
           }
@@ -271,6 +274,8 @@ function App() {
               <Watchlists />
             ) : screen === "Market Research" ? (
               <Research />
+            ) : screen === "Marketplace Scanner" ? (
+              <Scanner />
             ) : screen === "Marketplace Connections" ? (
               <Connections />
             ) : screen === "AI Performance" ? (
@@ -299,11 +304,12 @@ function App() {
           {notices.length ? (
             notices.map((n) => (
               <div key={n.id} className="notice">
-                <Badge tone="green">Score {n.score}</Badge>
+                {n.score != null && <Badge tone="green">Score {n.score}</Badge>}
                 <h3>{n.title}</h3>
                 <p>
-                  {money(n.profit, n.currency)} projected profit ·{" "}
-                  {day(n.created)}
+                  {n.message ||
+                    money(n.profit, n.currency) + " projected profit"}{" "}
+                  · {day(n.created)}
                 </p>
                 <small>{n.risks.join(" · ")}</small>
                 <button
@@ -312,10 +318,11 @@ function App() {
                       api("notifications/" + n.id + "/read", space, "POST"),
                     );
                     setCenter(false);
-                    setDetail(n.listing_id);
+                    if (n.listing_id) setDetail(n.listing_id);
+                    else go("Marketplace Scanner");
                   }}
                 >
-                  Review opportunity
+                  {n.listing_id ? "Review opportunity" : "View scanner"}
                 </button>
               </div>
             ))

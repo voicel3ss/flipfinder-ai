@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Synthetic fashion parser sample",
+    "availability": "available",
+    "currency": "USD",
+    "market_region": "US",
+    "listing_id": "fixture-12",
+    "sku": "SYN-001",
+    "shoe_condition": "Used",
+    "colorway": "Oat",
+    "listing_price": 65
+  }
+]
