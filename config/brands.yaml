@@ -1,0 +1,471 @@
+[
+  {
+    "name": "Stüssy",
+    "group": "Streetwear",
+    "aliases": [
+      "Stusy",
+      "Stussey",
+      "Stussy"
+    ],
+    "families": [
+      "8 Ball"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Supreme",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "BAPE",
+    "group": "Streetwear",
+    "aliases": [
+      "A Bathing Ape"
+    ],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Palace",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Kith",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Fear of God",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Essentials",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Corteiz",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Aimé Leon Dore",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Billionaire Boys Club",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Human Made",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "HUF",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Obey",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Denim Tears",
+    "group": "Streetwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Comme des Garçons",
+    "group": "Designer",
+    "aliases": [
+      "Comme des Garcon",
+      "CDG"
+    ],
+    "families": [
+      "PLAY Converse"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Maison Margiela",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Rick Owens",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Issey Miyake",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Yohji Yamamoto",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Vivienne Westwood",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Helmut Lang",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Raf Simons",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Acne Studios",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Diesel",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Jean Paul Gaultier",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Undercover",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Kapital",
+    "group": "Designer",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Carhartt",
+    "group": "Workwear",
+    "aliases": [
+      "Carhart",
+      "Carharttt"
+    ],
+    "families": [
+      "Detroit Jacket"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Carhartt WIP",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Dickies",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Levi's",
+    "group": "Workwear",
+    "aliases": [
+      "Levis"
+    ],
+    "families": [
+      "501"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Wrangler",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Lee",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Evisu",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "True Religion",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "JNCO",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Ed Hardy",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Affliction",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Harley-Davidson",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Russell Athletic",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Champion",
+    "group": "Workwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Arc'teryx",
+    "group": "Outdoor",
+    "aliases": [
+      "Arcteryx",
+      "Arc Teryx"
+    ],
+    "families": [
+      "Beta"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Patagonia",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [
+      "Retro-X"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "The North Face",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Columbia",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Nike ACG",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Salomon",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Mountain Hardwear",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "REI",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Mammut",
+    "group": "Outdoor",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Nike",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [
+      "SB Dunk"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Jordan",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Adidas",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "New Balance",
+    "group": "Footwear",
+    "aliases": [
+      "Newbalance"
+    ],
+    "families": [
+      "990"
+    ],
+    "priority": 2
+  },
+  {
+    "name": "Converse",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "ASICS",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Vans",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "HOKA",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "On",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Dr. Martens",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "Birkenstock",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  },
+  {
+    "name": "UGG",
+    "group": "Footwear",
+    "aliases": [],
+    "families": [],
+    "priority": 2
+  }
+]

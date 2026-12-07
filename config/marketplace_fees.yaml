@@ -1,0 +1,15 @@
+# Shared initial planning assumption. Each platform can be edited independently.
+rate: 0.10
+processing_rate: 0
+fixed: 0
+outbound: 8
+packaging: 0
+promotion_rate: 0
+other: 0
+shipping_revenue: 0
+source: User-editable planning assumption
+verified_on: null
+region: US
+assumptions: Illustrative rate on item price plus buyer shipping. Confirm your seller agreement.
+enabled: true
+

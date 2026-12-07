@@ -1,0 +1,9 @@
+- name: Known products
+  mode: known
+  enabled: true
+  queries: [Carhartt Detroit Jacket, Patagonia Retro-X, Nike SB Dunk, New Balance 990, Levi's 501 Made in USA, Comme des Garçons Converse, Arc'teryx Beta, Stüssy 8 Ball, Vintage Russell Athletic, Vintage Harley-Davidson T-shirt]
+- name: Hidden gems
+  mode: exploration
+  enabled: true
+  queries: [old brown work jacket, black sneakers with heart logo, vintage graphic shirt, old hiking jacket, baggy jeans, Japanese denim, old hoodie, men's leather jacket, retro sports jacket, clothing bundle, closet cleanout]
+
