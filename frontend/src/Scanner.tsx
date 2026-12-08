@@ -10,6 +10,7 @@ export function Scanner() {
   const { data, error } = useData<Row[]>("scanner", []);
   const discoveries = useData<Row[]>("scanner/discoveries", []);
   const [selected, select] = useState("");
+  const [mode, setMode] = useState("feed");
   const [sample, setSample] = useState<Row[] | null>(null);
   const [receipt, setReceipt] = useState("");
   useEffect(() => {
@@ -18,21 +19,21 @@ export function Scanner() {
   }, [refresh]);
   const row = data.find((m) => m.slug === selected);
   const enabled = data.filter(
-    (m) => m.config.enabled && m.feed_available,
+    (m) => m.config.enabled && (m.config.source === "web" || m.feed_available),
   ).length;
   async function runAll() {
     const result = await act(() => api("scanner/run-all", space, "POST"));
     if (result)
-      setReceipt("Queued " + result.queued.length + " marketplace feeds.");
+      setReceipt("Queued " + result.queued.length + " marketplace scans.");
   }
   return (
     <>
       <Title
         title="Marketplace Scanner"
-        sub="Import product captures, monitor scheduled feeds, and inspect parser results."
+        sub="Scan public product pages, monitor feeds, and inspect parser results."
       >
         <button className="primary" disabled={!enabled} onClick={runAll}>
-          <Play size={14} /> Run enabled feeds
+          <Play size={14} /> Run enabled scanners
         </button>
       </Title>
       <Msg text={error} />
@@ -48,7 +49,7 @@ export function Scanner() {
               <tr>
                 <th>Marketplace</th>
                 <th>Source</th>
-                <th>Feed status</th>
+                <th>Scan status</th>
                 <th>New today</th>
                 <th>Last successful scan</th>
                 <th></th>
@@ -61,9 +62,11 @@ export function Scanner() {
                     <b>{m.name}</b>
                   </td>
                   <td>
-                    {m.feed_available
-                      ? "Authorized local feed"
-                      : "Manual capture"}
+                    {m.config.source === "web"
+                      ? "Public website"
+                      : m.feed_available
+                        ? "Authorized local feed"
+                        : "Manual capture"}
                   </td>
                   <td>
                     <Badge tone={m.config.enabled ? "green" : ""}>
@@ -77,6 +80,7 @@ export function Scanner() {
                       aria-label={"Manage " + m.name}
                       onClick={() => {
                         select(m.slug);
+                        setMode(m.config.source);
                         setSample(null);
                         setReceipt("");
                       }}
@@ -121,8 +125,8 @@ export function Scanner() {
       {row && (
         <Modal title={row.name + " scanner"} close={() => select("")}>
           <p>
-            Live web collection is disabled. {row.permission}. This adapter
-            supports local HTML, CSV and JSON. Parser v{row.parser_version}.{" "}
+            Scan public product pages or import local HTML, CSV and JSON. Parser
+            v{row.parser_version}.{" "}
             <a href={row.terms} target="_blank" rel="noreferrer">
               Marketplace terms
             </a>{" "}
@@ -187,8 +191,8 @@ export function Scanner() {
               </pre>
             </details>
           )}
-          <h3>Authorized feed</h3>
-          {!row.feed_available && (
+          <h3>Scan settings</h3>
+          {mode === "feed" && !row.feed_available && (
             <p>
               {space === "demo"
                 ? "Scheduled feeds run in the personal workspace."
@@ -207,6 +211,14 @@ export function Scanner() {
                 () =>
                   api("scanner/" + row.slug, space, "PATCH", {
                     enabled: f.has("enabled"),
+                    source: mode,
+                    product_urls: String(f.get("urls") || "")
+                      .split("\n")
+                      .map((v) => v.trim())
+                      .filter(Boolean),
+                    page_budget: Number(
+                      f.get("pages") || row.config.page_budget,
+                    ),
                     interval_minutes: Number(f.get("interval")),
                     file_budget: Number(f.get("budget")),
                     queries: String(f.get("queries"))
@@ -219,16 +231,51 @@ export function Scanner() {
                     region: f.get("region") || null,
                     distance_miles: f.get("distance") || null,
                   }),
-                "Feed settings saved",
+                "Scan settings saved",
               );
             }}
           >
-            <Field name="Enable scheduled feed">
+            <Field name="Collection source">
+              <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="web">Public website</option>
+                <option value="feed">Local feed folder</option>
+              </select>
+            </Field>
+            <div hidden={mode !== "web"}>
+              <Field name="Public product URLs (one per line)">
+                <textarea
+                  name="urls"
+                  defaultValue={row.config.product_urls.join("\n")}
+                />
+              </Field>
+              {row.category_discovery && (
+                <p>
+                  Leave URLs empty for{" "}
+                  {row.slug === "craigslist"
+                    ? "Bay Area clothing and accessories"
+                    : "Depop men’s clothing"}{" "}
+                  discovery.
+                </p>
+              )}
+              <Field name="Product pages per scan">
+                <input
+                  name="pages"
+                  type="number"
+                  min={1}
+                  max={5}
+                  defaultValue={row.config.page_budget}
+                />
+              </Field>
+            </div>
+            <Field name="Enable scheduled scanning">
               <input
                 type="checkbox"
                 name="enabled"
                 defaultChecked={row.config.enabled}
-                disabled={!row.feed_available}
+                disabled={
+                  space !== "personal" ||
+                  (mode === "feed" && !row.feed_available)
+                }
               />
             </Field>
             <Field name="Interval (minutes)">
@@ -287,7 +334,7 @@ export function Scanner() {
                 />
               </Field>
             ))}
-            <button>Save feed settings</button>
+            <button>Save scan settings</button>
           </form>
           <div className="actions wrap">
             {[
@@ -327,8 +374,12 @@ export function Scanner() {
           {row.logs.length ? (
             row.logs.map((l: Row) => (
               <p key={l.started}>
-                {when(l.started)} · {l.status} · {l.files} files · {l.created}{" "}
-                new · {l.changed} changed {l.error && " · " + l.error}
+                {when(l.started)} · {l.status} ·{" "}
+                {l.page_requests != null
+                  ? l.page_requests + " public page requests"
+                  : l.files + " files"}{" "}
+                · {l.created} new · {l.changed} changed{" "}
+                {l.error && " · " + l.error}
               </p>
             ))
           ) : (

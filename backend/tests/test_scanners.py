@@ -19,7 +19,8 @@ def test_marketplace_fixture_and_permission(slug):
     assert result["external_id"] and result["provenance"] == "Synthetic parser fixture"
     assert result["asking_price"] is not None or result["current_bid"] is not None
     assert not asyncio.run(adapter.search_listings("jacket", {}))["supported"]
-    assert not adapter.get_capabilities()["live_request_budget"]
+    assert adapter.get_capabilities()["live_details"]
+    assert adapter.get_capabilities()["live_request_budget"] > 0
 
 
 def test_html_strategies_and_block_detection():

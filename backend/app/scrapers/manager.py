@@ -3,7 +3,9 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 
+import httpx
 from pydantic import Field
 from rapidfuzz.fuzz import partial_ratio
 from sqlalchemy import text
@@ -13,10 +15,14 @@ from ..catalog import ingest, prefs, source_key
 from ..database import ROOT, Record, Session, digest, lookup, now, put, records
 from ..engine import normalized
 from ..schema import Comparable, Model, Money, Short
+from . import web
 from .registry import ADAPTERS, POLICIES
 
 
 class ScanConfig(Model):
+    source: Literal["feed", "web"] = "feed"
+    product_urls: list[Short] = Field(default_factory=list, max_length=50)
+    page_budget: int = Field(default=3, ge=1, le=web.MAX_PRODUCTS)
     enabled: bool = False
     interval_minutes: int = Field(default=30, ge=1, le=1440)
     file_budget: int = Field(default=4, ge=1, le=40)
@@ -60,9 +66,17 @@ def set_state(db, space, slug, **values):
 
 
 def save_config(db, space, slug, settings):
-    if settings.enabled and (space != "personal" or not source_dir(slug)):
+    if settings.source == "web":
+        settings.product_urls = list(
+            dict.fromkeys(web.product_url(slug, u) for u in settings.product_urls)
+        )
+        if settings.enabled and not settings.product_urls and slug not in web.DISCOVERY:
+            raise ValueError("Enter a public product URL to enable this scanner")
+    if settings.enabled and (
+        space != "personal" or (settings.source == "feed" and not source_dir(slug))
+    ):
         raise ValueError(
-            "Configure an authorized marketplace folder in the personal workspace first"
+            "Enable live pages in Personal or configure a local marketplace feed folder"
         )
     if set(settings.watchlist_modes) - {"known", "exploration", "misspelling"}:
         raise ValueError("Unknown discovery mode")
@@ -81,7 +95,8 @@ def control(db, space, slug, action):
         )
     current = state(db, space, slug)
     if action == "run":
-        if not config(db, space, slug).enabled or not source_dir(slug):
+        cfg = config(db, space, slug)
+        if not cfg.enabled or (cfg.source == "feed" and not source_dir(slug)):
             raise ValueError("Enable a configured feed first")
         if current["status"] == "running":
             return current
@@ -308,6 +323,8 @@ def status(db, space):
             {
                 **adapter.get_capabilities(),
                 **POLICIES[slug],
+                "category_discovery": slug in web.DISCOVERY,
+                "live_request_budget": cfg.page_budget,
                 "slug": slug,
                 "config": cfg.model_dump(mode="json"),
                 "feed_available": space == "personal" and source_dir(slug) is not None,
@@ -366,65 +383,102 @@ def run_feed(slug):
         "files": 0,
     }
     error = None
+    access_stop = False
     try:
-        directory = source_dir(slug)
-        if not directory:
-            raise ValueError("Authorized source folder is missing")
         with Session() as db:
             cfg = config(db, "personal", slug)
-        paths = sorted(
-            (
-                p
-                for p in directory.iterdir()
-                if p.suffix.lower() in (".html", ".json", ".csv")
-                and p.is_file()
-                and p.resolve().parent == directory
-                and not p.is_symlink()
-            ),
-            key=lambda p: (p.stat().st_mtime_ns, p.name),
-        )
-        for path in paths:
-            key = digest(slug, path.name)
-            stat = path.stat()
-            stamp = [stat.st_size, stat.st_mtime_ns]
-            with Session() as db:
-                if state(db, "personal", slug)["status"] != "running":
-                    break
-                checkpoint = lookup(db, "personal", "feed_cursor", key)
-                if checkpoint and checkpoint.payload["stamp"] == stamp:
-                    continue
-            with path.open("rb") as source:
-                content = source.read(4 * 1024 * 1024 + 1)
-            checksum = hashlib.sha256(content).hexdigest()
+            cursor = state(db, "personal", slug).get("web_cursor", 0)
+        if cfg.source == "web":
 
-            with Session.begin() as db:
-                db.execute(text("BEGIN IMMEDIATE"))
-                if state(db, "personal", slug)["status"] != "running":
-                    break
-                objects = ADAPTERS[slug].parse(
-                    content,
-                    path.suffix.lower(),
-                    "Authorized local export",
-                    lambda names: local_images(db, directory, names),
-                )
-                result = import_batch(db, "personal", slug, objects, cfg)
+            def active():
+                with Session() as db:
+                    return state(db, "personal", slug)["status"] == "running"
+
+            def consume(objects, next_cursor):
+                with Session.begin() as db:
+                    db.execute(text("BEGIN IMMEDIATE"))
+                    if state(db, "personal", slug)["status"] != "running":
+                        raise InterruptedError("Scan stopped")
+                    result = import_batch(db, "personal", slug, objects, cfg)
+                    set_state(db, "personal", slug, web_cursor=next_cursor)
                 for field, count in result.items():
                     total[field] += count
-                total["files"] += 1
-                put(
-                    db,
-                    "personal",
-                    "feed_cursor",
-                    key,
-                    {
-                        "stamp": stamp,
-                        "sha256": checksum,
-                        "last_id": objects[-1].external_id,
-                        "finished": now(),
-                    },
+                total["parsed_products"] = total.get("parsed_products", 0) + len(objects)
+
+            with web.http_client() as client:
+                total["page_requests"] = web.collect(
+                    slug,
+                    cfg.product_urls,
+                    cfg.page_budget,
+                    cursor,
+                    active,
+                    consume,
+                    client,
                 )
-            if total["files"] >= cfg.file_budget:
-                break
+        else:
+            directory = source_dir(slug)
+            if not directory:
+                raise ValueError("Local source folder is missing")
+            paths = sorted(
+                (
+                    p
+                    for p in directory.iterdir()
+                    if p.suffix.lower() in (".html", ".json", ".csv")
+                    and p.is_file()
+                    and p.resolve().parent == directory
+                    and not p.is_symlink()
+                ),
+                key=lambda p: (p.stat().st_mtime_ns, p.name),
+            )
+            for path in paths:
+                key = digest(slug, path.name)
+                stat = path.stat()
+                stamp = [stat.st_size, stat.st_mtime_ns]
+                with Session() as db:
+                    if state(db, "personal", slug)["status"] != "running":
+                        break
+                    checkpoint = lookup(db, "personal", "feed_cursor", key)
+                    if checkpoint and checkpoint.payload["stamp"] == stamp:
+                        continue
+                with path.open("rb") as source:
+                    content = source.read(4 * 1024 * 1024 + 1)
+                checksum = hashlib.sha256(content).hexdigest()
+
+                with Session.begin() as db:
+                    db.execute(text("BEGIN IMMEDIATE"))
+                    if state(db, "personal", slug)["status"] != "running":
+                        break
+                    objects = ADAPTERS[slug].parse(
+                        content,
+                        path.suffix.lower(),
+                        "Authorized local export",
+                        lambda names: local_images(db, directory, names),
+                    )
+                    result = import_batch(db, "personal", slug, objects, cfg)
+                    for field, count in result.items():
+                        total[field] += count
+                    total["files"] += 1
+                    put(
+                        db,
+                        "personal",
+                        "feed_cursor",
+                        key,
+                        {
+                            "stamp": stamp,
+                            "sha256": checksum,
+                            "last_id": objects[-1].external_id,
+                            "finished": now(),
+                        },
+                    )
+                if total["files"] >= cfg.file_budget:
+                    break
+    except InterruptedError:
+        pass
+    except web.AccessStop as exc:
+        access_stop = True
+        error = str(exc)
+    except httpx.HTTPError as exc:
+        error = f"Public website connection failed ({type(exc).__name__})"
     except Exception as exc:  # noqa: BLE001 - isolate each marketplace worker and record its failure.
         from pydantic import ValidationError
 
@@ -443,7 +497,7 @@ def run_feed(slug):
             current["status"]
             if current["status"] != "running"
             else "paused"
-            if failures >= 3 or (error and "challenge" in error)
+            if access_stop or failures >= 3 or (error and "challenge" in error)
             else "idle"
         )
         delay = config(db, "personal", slug).interval_minutes * min(

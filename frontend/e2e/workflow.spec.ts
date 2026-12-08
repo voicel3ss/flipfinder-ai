@@ -58,7 +58,7 @@ test("import completed evidence, evaluate, purchase and record realized profit",
     .click();
   const listing =
     "title,marketplace,asking_price,shipping,purchase_tax,buyer_fees,cleaning,brand,model,condition,size\n"+title+",eBay,35,8,3,0,4,Carhartt,Detroit Jacket,Good,M\n";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("en-CA");
   const values = Array.from({ length: 6 }, (_, i) => ({
     external_id: "browser-" + run + "-" + i,
     title,

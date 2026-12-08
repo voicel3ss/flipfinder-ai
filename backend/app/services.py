@@ -191,7 +191,10 @@ def enqueue_vision(db, space, row):
     if existing:
         return existing
     if (
-        sum(j.payload["created"][:10] == date.today().isoformat() for j in jobs)
+        sum(
+            j.payload["created"][:10] == datetime.now(timezone.utc).date().isoformat()
+            for j in jobs
+        )
         >= prefs(db, space).daily_inferences
     ):
         return None

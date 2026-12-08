@@ -41,7 +41,7 @@ Money is calculated with decimals. A $35 item with $8 inbound shipping, $3 tax, 
 
 ## Data and integrations
 
-Open **Marketplace Scanner** to import authorized HTML, CSV or JSON, schedule local feeds, review price changes and test all 16 parsers. See the [scanner setup, access matrix and benchmark](SCRAPER_STATUS.md).
+Open **Marketplace Scanner** to discover Bay Area clothing on Craigslist, scan Depop’s public category, track product URLs, schedule local feeds and review price changes. See the [scanner setup, access matrix and benchmark](SCRAPER_STATUS.md).
 
 - **Demo** starts with 120 distinct listings, 200 completed-sale fixtures, 62 brands and locally drawn synthetic garment illustrations. All fixture prices are invented for testing. Settings can delete demo data. Selecting Personal hides demo data.
 - **Manual and feed imports** support all 16 named marketplaces. UTF-8 CSV uses its first row for field names. JSON accepts arrays of records. Imports support up to 2,000 rows and 4 MiB per file. The import panels provide templates.

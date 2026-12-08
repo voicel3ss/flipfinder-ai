@@ -171,18 +171,18 @@ class BaseScraper(ABC):
         return {
             "name": self.name,
             "live_search": False,
-            "live_details": False,
+            "live_details": True,
             "live_availability": False,
             "feed_search": True,
             "sale_import": True,
             "auction_import": self.auctions,
             "parser_version": self.version,
             "fields": self.aliases,
-            "live_request_budget": 0,
+            "live_request_budget": 5,
         }
 
     async def search_listings(self, query, filters):
         return {
             "supported": False,
-            "reason": "No verified permission for live web collection",
+            "reason": "Use the scanner to fetch product URLs or an available category source.",
         }

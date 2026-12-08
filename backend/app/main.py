@@ -853,7 +853,9 @@ def scanner_index(space: Space = "personal", db=DB):
 def scanner_run_all(space: Space = "personal", db=DB):
     queued = []
     for market in scanner.status(db, space):
-        if market["config"]["enabled"] and market["feed_available"]:
+        if market["config"]["enabled"] and (
+            market["config"]["source"] == "web" or market["feed_available"]
+        ):
             scanner.control(db, space, market["slug"], "run")
             queued.append(market["name"])
     return {"queued": queued}
