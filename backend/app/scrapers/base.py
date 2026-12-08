@@ -6,7 +6,7 @@ from .parsers import amount, read_rows
 
 
 class BaseScraper(ABC):
-    version = "1.0"
+    version = "1.1"
     auctions = False
 
     @property
@@ -130,7 +130,7 @@ class BaseScraper(ABC):
     def parse(self, content, suffix, provenance, image_loader=None):
         try:
             objects = []
-            for row in read_rows(content, suffix):
+            for row in read_rows(content, suffix, self.name):
                 if row.get("image_files"):
                     if image_loader is None:
                         raise ValueError(

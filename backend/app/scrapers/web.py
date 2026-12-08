@@ -114,7 +114,7 @@ def craigslist_offers(soup):
                 "availability": "available",
                 "region": location.get_text(" ", strip=True) if location else None,
             },
-            "Live public page · Craigslist",
+            "Live public page Â· Craigslist",
         )
     return list(offers.values())
 
@@ -161,11 +161,8 @@ def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.slee
                 raise ValueError(
                     "No priced apparel listings found in the public results"
                 )
-            for offset in range(min(budget, len(offers), MAX_PRODUCTS)):
-                i = (cursor + offset) % len(offers)
-                consume([offers[i]], (i + 1) % len(offers))
-            return requests
-        for link in soup.select("a[href]"):
+            urls = [offer.url for offer in offers]
+        for link in soup.select("a[href]") if slug != "craigslist" else []:
             try:
                 u = product_url(slug, urljoin(origin, link["href"]))
             except ValueError:
@@ -179,9 +176,11 @@ def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.slee
         index = (cursor + offset) % len(urls)
         url = urls[index]
         content = page(url)
-        rows = read_rows(content, ".html")
+        rows = read_rows(content, ".html", ADAPTERS[slug].name)
         objects = []
         for row in rows:
+            if slug == "craigslist" and not row.get("availability"):
+                row["availability"] = "available"
             if row.get("image_urls"):
                 row["image_urls"] = [
                     u
@@ -194,7 +193,7 @@ def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.slee
                 row["url"] = urljoin(url, row["url"])
             objects.append(
                 ADAPTERS[slug].normalize_listing(
-                    row, f"Live public page · {ADAPTERS[slug].name}"
+                    row, f"Live public page Â· {ADAPTERS[slug].name}"
                 )
             )
         consume(objects, (index + 1) % len(urls))

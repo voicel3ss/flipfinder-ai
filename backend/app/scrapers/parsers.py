@@ -3,6 +3,7 @@ import io
 import json
 import re
 from decimal import Decimal
+from html import unescape
 
 from bs4 import BeautifulSoup
 
@@ -74,7 +75,87 @@ def product_rows(node):
                     yield from product_rows(node[key])
 
 
-def html_rows(content):
+def enrich_product(row, soup, marketplace):
+    row = {**row}
+    for field in ("title", "description"):
+        if row.get(field):
+            row[field] = unescape(row[field])
+    if marketplace == "Craigslist":
+        attributes = {}
+        for attr in soup.select(".attrgroup .attr"):
+            label, value = attr.select_one(".labl"), attr.select_one(".valu")
+            if label and value:
+                attributes[label.get_text(strip=True).rstrip(":").lower()] = (
+                    value.get_text(" ", strip=True)
+                )
+        for label, field in {
+            "condition": "condition",
+            "make / manufacturer": "brand",
+            "model name / number": "model",
+            "size / dimensions": "size",
+            "size": "size",
+        }.items():
+            if attributes.get(label):
+                row[field] = attributes[label]
+        body = soup.select_one("#postingbody")
+        if body:
+            body = BeautifulSoup(str(body), "html.parser")
+            for tag in body.select(".print-information"):
+                tag.decompose()
+            row["description"] = body.get_text("\n", strip=True)
+        stamp = soup.select_one("time[datetime]")
+        if stamp:
+            row["date_listed"] = stamp["datetime"]
+        if soup.select_one("#postingbody"):
+            row["availability"] = "available"
+            row["category"] = "Clothing & accessories"
+        if not row.get("size"):
+            size = re.search(
+                r"\bsize\s+([0-9]+(?:x[0-9]+)?|[234]?XL|XXL|XS|S|M|L)\b|\(([234]?XL|XXL|XS|S|M|L)\)",
+                row.get("title", ""),
+                re.IGNORECASE,
+            )
+            if size:
+                row["size"] = (size[1] or size[2]).upper()
+    elif marketplace == "Depop":
+        attributes = soup.select_one('[data-testid="productPrimaryAttributes"]')
+        if attributes:
+            for part in attributes.select("p"):
+                value = part.get_text(" ", strip=True)
+                if value.startswith("Size "):
+                    row["size"] = value[5:]
+                elif value.lower().endswith(" condition"):
+                    row["condition"] = value[:-10].strip()
+            brand = attributes.select_one('a[aria-label^="Brand:"]')
+            if brand:
+                row["brand"] = brand.get_text(" ", strip=True)
+    elif marketplace == "Grailed":
+        destination = soup.select_one("#listing_page_shipping_destination")
+        if destination:
+            selected = destination.select_one("option[selected]")
+            parent = destination.find_parent(
+                "div", class_=lambda value: value and "shipping" in value.lower()
+            )
+            if (
+                parent
+                and selected
+                and selected.get("value") == "us"
+                and row.get("currency") == "USD"
+            ):
+                match = re.search(
+                    r"\+\s*\$([\d,]+(?:\.\d{2})?)\s+Shipping",
+                    parent.get_text(" ", strip=True),
+                )
+                if match:
+                    row["shipping"] = match[1]
+        for part in soup.select('p[class*="metadata"]'):
+            value = part.get_text(" ", strip=True)
+            if "•" in value:
+                row["condition"] = value.split("•", 1)[1].strip()
+    return row
+
+
+def html_rows(content, marketplace=None):
     soup = BeautifulSoup(content, "html.parser")
     heading = " ".join(
         t.get_text(" ", strip=True) for t in soup.select("title,h1")
@@ -98,7 +179,7 @@ def html_rows(content):
     for tag in soup.select('script[type="application/ld+json"]'):
         rows.extend(product_rows(json.loads(tag.string or "null", parse_float=Decimal)))
     if rows:
-        return rows
+        return [enrich_product(row, soup, marketplace) for row in rows]
     for tag in soup.select('[itemtype$="/Product"]'):
         row = {}
         for key, field in {
@@ -140,19 +221,43 @@ def html_rows(content):
                     "image_urls": [tags["og:image"]] if tags.get("og:image") else [],
                 }
             )
+    if not rows and (
+        marketplace == "Craigslist"
+        and soup.select_one("#postingbody")
+        and soup.select_one("#titletextonly")
+    ):
+        price = soup.select_one(".postingtitle .price")
+        rows.append(
+            {
+                "title": soup.select_one("#titletextonly").get_text(
+                    " ", strip=True
+                ),
+                "currency": "USD",
+                "market_region": "US",
+                "asking_price": price.get_text(strip=True) if price else None,
+                "image_urls": list(
+                    dict.fromkeys(
+                        a["href"]
+                        for a in soup.select(
+                            'a.thumb[href^="https://images.craigslist.org/"]'
+                        )
+                    )
+                )[:8],
+            }
+        )
     if not rows:
         raise ValueError(
             "No supported product markup. Export JSON-LD, semantic Product HTML or a structured feed."
         )
-    return rows
+    return [enrich_product(row, soup, marketplace) for row in rows]
 
 
-def read_rows(content, suffix):
+def read_rows(content, suffix, marketplace=None):
     if len(content) > 4 * 1024 * 1024:
         raise ValueError("Capture exceeds 4 MiB")
     source = content.decode("utf-8-sig")
     if suffix == ".html":
-        rows = html_rows(source)
+        rows = html_rows(source, marketplace)
     elif suffix == ".csv":
         rows = list(csv.DictReader(io.StringIO(source)))
     elif suffix == ".json":

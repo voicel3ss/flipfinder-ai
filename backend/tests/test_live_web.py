@@ -35,20 +35,37 @@ def test_live_category_through_scheduler(client, monkeypatch):
     report = client.get("/api/listings").json()["items"][0]
     assert (
         report["asking_price"] == "24"
-        and report["provenance"] == "Live public page · Depop"
+        and report["provenance"] == "Live public page Â· Depop"
     )
     with Session() as db:
         state = manager.state(db, "personal", "depop")
         assert state["last_success"] and state["next_scan"]
 
 
-def test_craigslist_rotates_visible_offers_without_detail_requests():
+def test_craigslist_discovers_then_fetches_detail_pages():
     history = []
 
     def handle(request):
         history.append(request.url.path)
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="User-agent: *")
+        if request.url.path.startswith("/view/d/"):
+            i = int(request.url.path.rsplit("/", 1)[1])
+            detail = (
+                '<script type="application/ld+json">'
+                + __import__("json").dumps(
+                    {
+                        "@type": "Product",
+                        "name": f"Jacket {i}",
+                        "description": "Local jacket",
+                        "offers": {"price": 25 + i, "priceCurrency": "USD"},
+                    }
+                )
+                + '</script><section id="postingbody">Full jacket description</section><div class="attrgroup"><div class="attr"><span class="labl">condition:</span><span class="valu">excellent</span></div></div>'
+            )
+            return httpx.Response(
+                200, text=detail, headers={"Content-Type": "text/html"}
+            )
         cards = "".join(
             f'<li class="cl-static-search-result"><a href="https://www.craigslist.org/view/d/jacket/{i}"><div class="title">Jacket {i}</div><div class="price">${25 + i}</div></a></li>'
             for i in range(3)
@@ -67,12 +84,22 @@ def test_craigslist_rotates_visible_offers_without_detail_requests():
             client,
             lambda _: None,
         )
-    assert count == 1 and history == ["/robots.txt", "/search/area/sfbay"]
+    assert count == 3 and history == [
+        "/robots.txt",
+        "/search/area/sfbay",
+        "/view/d/jacket/1",
+        "/view/d/jacket/2",
+    ]
     assert [(obj.title, obj.asking_price, cursor) for obj, cursor in seen] == [
         ("Jacket 1", 26, 2),
         ("Jacket 2", 27, 0),
     ]
-    assert all(obj.shipping is None for obj, _ in seen)
+    assert all(
+        obj.shipping is None
+        and obj.condition == "excellent"
+        and obj.description == "Full jacket description"
+        for obj, _ in seen
+    )
 
 
 def test_source_denial_and_origin():
@@ -107,3 +134,37 @@ def test_source_denial_and_origin():
         web.collect(
             "depop", [], 1, 0, lambda: True, lambda *args: None, local, lambda _: None
         )
+
+
+def test_visible_attributes_enrich_jsonld():
+    from backend.app.scrapers.parsers import read_rows
+
+    product = '<script type="application/ld+json">{"@type":"Product","name":"Shirt","productID":"1","offers":{"price":8,"priceCurrency":"USD","itemCondition":"https://schema.org/UsedCondition"}}</script>'
+    depop = (
+        product
+        + '<div data-testid="productPrimaryAttributes"><p>Size S</p><p>Excellent condition</p><a aria-label="Brand: Dockers">Dockers</a></div><div>More from this seller Size XL</div>'
+    )
+    row = read_rows(depop.encode(), ".html", "Depop")[0]
+    assert (row["size"], row["condition"], row["brand"]) == (
+        "S",
+        "Excellent",
+        "Dockers",
+    )
+    grailed = (
+        product
+        + '<div class="xyz_shipping"><span>+ $49 Shipping — ASIA to</span><select id="listing_page_shipping_destination"><option selected value="us">United States</option></select></div><p class="abc_metadata">Men’s L • Gently Used</p>'
+    )
+    row = read_rows(grailed.encode(), ".html", "Grailed")[0]
+    assert row["shipping"] == "49" and row["condition"] == "Gently Used"
+    foreign = grailed.replace('value="us"', 'value="uk"')
+    assert read_rows(foreign.encode(), ".html", "Grailed")[0]["shipping"] is None
+
+
+def test_craigslist_detail_without_jsonld_keeps_visible_data():
+    from backend.app.scrapers.parsers import read_rows
+
+    page = b'<h1><span id="titletextonly">Vintage jacket (M)</span></h1><section id="postingbody">Full description</section><a class="thumb" href="https://images.craigslist.org/example.jpg"></a>'
+    row = read_rows(page, ".html", "Craigslist")[0]
+    assert row["size"] == "M" and row["description"] == "Full description"
+    assert row["image_urls"] == ["https://images.craigslist.org/example.jpg"]
+    assert row["asking_price"] is None
