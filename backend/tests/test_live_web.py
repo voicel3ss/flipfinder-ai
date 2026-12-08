@@ -216,3 +216,83 @@ def test_scraped_photo_enters_local_vision_input(client, monkeypatch):
         assert len(row.payload["image_keys"]) == 1
         assert image_path("personal", row.payload["image_keys"][0]).is_file()
     assert client.post(f"/api/listings/{ident}/vision").is_success
+
+
+def test_pagination_collects_unique_details_across_result_pages():
+    import json
+
+    visited = []
+
+    def handle(request):
+        visited.append(str(request.url))
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *")
+        if request.url.path == "/category/mens/":
+            second = request.url.params.get("page") == "2"
+            start = 20 if second else 0
+            cards = "".join(
+                f'<a href="/products/item-{i}/">Item</a>'
+                for i in range(start, start + 25)
+            )
+            more = '<a rel="next" href="?page=2">Next</a>'
+            return httpx.Response(
+                200, text=cards + more, headers={"Content-Type": "text/html"}
+            )
+        data = {
+            "@type": "Product",
+            "name": "Jacket",
+            "productID": request.url.path,
+            "offers": {"price": 25, "priceCurrency": "USD"},
+        }
+        return httpx.Response(
+            200,
+            text='<script type="application/ld+json">' + json.dumps(data) + "</script>",
+            headers={"Content-Type": "text/html"},
+        )
+
+    saved = []
+    progress = []
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        web.collect(
+            "depop",
+            [],
+            40,
+            0,
+            lambda: True,
+            lambda objects, cursor: saved.extend(objects),
+            client,
+            lambda _: None,
+            progress.append,
+        )
+    assert len(saved) == 40 and len({item.url for item in saved}) == 40
+    assert progress[-1]["result_pages"] == 2 and progress[-1]["parsed_products"] == 40
+    assert sum("page=2" in url for url in visited) == 1
+
+
+def test_bad_product_does_not_discard_following_listing():
+    def handle(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *")
+        if request.url.path == "/products/broken/":
+            return httpx.Response(
+                200,
+                text="<html>Missing product</html>",
+                headers={"Content-Type": "text/html"},
+            )
+        return response(request)
+
+    saved = []
+    stats = []
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        web.collect(
+            "depop",
+            [ORIGIN + "/products/broken/", ORIGIN + "/products/example/"],
+            2,
+            0,
+            lambda: True,
+            lambda objects, cursor: saved.extend(objects),
+            client,
+            lambda _: None,
+            stats.append,
+        )
+    assert len(saved) == 1 and stats[-1]["failed_products"] == 1

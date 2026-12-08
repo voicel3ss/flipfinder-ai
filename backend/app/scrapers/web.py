@@ -31,7 +31,34 @@ PRODUCT_PATHS = {
 }
 DISCOVERY = {"depop": "/category/mens/", "craigslist": "/search/area/sfbay?cat=cla"}
 USER_AGENT = "FlipFinder/1.0"
-MAX_PRODUCTS = 5
+MAX_PRODUCTS = 200
+MAX_RESULT_PAGES = 10
+
+
+def result_links(slug, soup, current):
+    origin = POLICIES[slug]["site"].rstrip("/")
+    candidates = []
+    for link in soup.select("a[href]"):
+        target = urljoin(current, link["href"])
+        parsed = urlsplit(target)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc != urlsplit(origin).netloc
+            or parsed.fragment
+        ):
+            continue
+        next_page = "next" in link.get("rel", []) or link.get(
+            "aria-label", ""
+        ).lower().startswith("next")
+        if slug == "depop" and parsed.path.startswith("/category/mens/"):
+            candidates.append((not next_page, target))
+        elif (
+            slug == "craigslist" and next_page and parsed.path == urlsplit(current).path
+        ):
+            candidates.append((False, target))
+    return list(
+        dict.fromkeys(url for _, url in sorted(candidates, key=lambda pair: pair[0]))
+    )
 
 
 class AccessStop(ValueError):
@@ -119,11 +146,27 @@ def craigslist_offers(soup):
     return list(offers.values())
 
 
-def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.sleep):
+def collect(
+    slug, urls, budget, cursor, active, consume, client, sleep=time.sleep, progress=None
+):
     origin = POLICIES[slug]["site"].rstrip("/")
     policies = {}
     last_request = {}
     requests = 0
+    stats = {
+        "result_pages": 0,
+        "discovered_products": 0,
+        "parsed_products": 0,
+        "failed_products": 0,
+        "page_requests": 0,
+        "target_products": min(budget, MAX_PRODUCTS),
+        "recent_errors": [],
+    }
+
+    def report():
+        stats["page_requests"] = requests
+        if progress:
+            progress(dict(stats))
 
     def page(url):
         nonlocal requests
@@ -147,57 +190,94 @@ def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.slee
             raise InterruptedError("Scan stopped")
         last_request[host] = time.monotonic()
         requests += 1
+        report()
         return fetch(client, url)
 
     urls = list(dict.fromkeys(product_url(slug, u) for u in urls))
     if not urls:
         if slug not in DISCOVERY:
             raise ValueError("Enter one or more marketplace product URLs")
-        content = page(origin + DISCOVERY[slug])
-        soup = BeautifulSoup(content, "html.parser")
-        if slug == "craigslist":
-            offers = craigslist_offers(soup)
-            if not offers:
-                raise ValueError(
-                    "No priced apparel listings found in the public results"
-                )
-            urls = [offer.url for offer in offers]
-        for link in soup.select("a[href]") if slug != "craigslist" else []:
-            try:
-                u = product_url(slug, urljoin(origin, link["href"]))
-            except ValueError:
+        pending = [origin + DISCOVERY[slug]]
+        visited = set()
+        seen = set()
+        while (
+            pending
+            and len(visited) < MAX_RESULT_PAGES
+            and len(urls) < min(budget, MAX_PRODUCTS)
+        ):
+            current = pending.pop(0)
+            if current in visited:
                 continue
-            if u not in urls:
-                urls.append(u)
+            visited.add(current)
+            content = page(current)
+            soup = BeautifulSoup(content, "html.parser")
+            stats["result_pages"] += 1
+            for link in soup.select("a[href]"):
+                try:
+                    u = product_url(slug, urljoin(current, link["href"]))
+                except ValueError:
+                    continue
+                if u not in seen:
+                    urls.append(u)
+                    seen.add(u)
+            pending.extend(
+                u
+                for u in result_links(slug, soup, current)
+                if u not in visited and u not in pending
+            )
+            stats["discovered_products"] = len(urls)
+            report()
         if not urls:
             raise ValueError("No product links found on the public category page")
     count = min(len(urls), budget, MAX_PRODUCTS)
     for offset in range(count):
         index = (cursor + offset) % len(urls)
         url = urls[index]
-        content = page(url)
-        rows = read_rows(content, ".html", ADAPTERS[slug].name)
-        objects = []
-        for row in rows:
-            if slug == "craigslist" and not row.get("availability"):
-                row["availability"] = "available"
-            if row.get("image_urls"):
-                row["image_urls"] = [
-                    u
-                    for u in row["image_urls"]
-                    if isinstance(u, str) and u.startswith(("https://", "http://"))
-                ][:8]
-            if not row.get("url") and len(rows) == 1:
-                row["url"] = url
-            elif row.get("url"):
-                row["url"] = urljoin(url, row["url"])
-            objects.append(
-                ADAPTERS[slug].normalize_listing(
-                    row, f"Live public page · {ADAPTERS[slug].name}"
-                )
-            )
+        try:
+            content = page(url)
+            rows = read_rows(content, ".html", ADAPTERS[slug].name)
+            objects = listing_objects(slug, url, rows)
+        except AccessStop:
+            raise
+        except (ValueError, httpx.HTTPError) as exc:
+            if "challenge" in str(exc).lower():
+                raise AccessStop(str(exc)) from exc
+            stats["failed_products"] += 1
+            stats["recent_errors"] = (
+                stats["recent_errors"] + [f"Product {index + 1}: {str(exc)[:140]}"]
+            )[-5:]
+            consume([], (index + 1) % len(urls))
+            report()
+            continue
         consume(objects, (index + 1) % len(urls))
+        stats["parsed_products"] += len(objects)
+        report()
+    if not stats["parsed_products"]:
+        raise ValueError("No product details were extracted. Inspect the scan errors.")
     return requests
+
+
+def listing_objects(slug, url, rows):
+    objects = []
+    for row in rows:
+        if slug == "craigslist" and not row.get("availability"):
+            row["availability"] = "available"
+        if row.get("image_urls"):
+            row["image_urls"] = [
+                u
+                for u in row["image_urls"]
+                if isinstance(u, str) and u.startswith(("https://", "http://"))
+            ][:8]
+        if not row.get("url") and len(rows) == 1:
+            row["url"] = url
+        elif row.get("url"):
+            row["url"] = urljoin(url, row["url"])
+        objects.append(
+            ADAPTERS[slug].normalize_listing(
+                row, f"Live public page · {ADAPTERS[slug].name}"
+            )
+        )
+    return objects
 
 
 def http_client():

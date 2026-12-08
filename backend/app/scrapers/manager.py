@@ -22,8 +22,8 @@ from .registry import ADAPTERS, POLICIES
 
 class ScanConfig(Model):
     source: Literal["feed", "web"] = "feed"
-    product_urls: list[Short] = Field(default_factory=list, max_length=50)
-    page_budget: int = Field(default=3, ge=1, le=web.MAX_PRODUCTS)
+    product_urls: list[Short] = Field(default_factory=list, max_length=200)
+    page_budget: int = Field(default=150, ge=1, le=web.MAX_PRODUCTS)
     enabled: bool = False
     interval_minutes: int = Field(default=30, ge=1, le=1440)
     file_budget: int = Field(default=4, ge=1, le=40)
@@ -409,6 +409,14 @@ def run_feed(slug):
                 )
 
             with web.http_client() as client:
+
+                def progress(values):
+                    total.update(values)
+                    with Session.begin() as db:
+                        set_state(
+                            db, "personal", slug, progress={**total, "started": started}
+                        )
+
                 total["page_requests"] = web.collect(
                     slug,
                     cfg.product_urls,
@@ -417,6 +425,7 @@ def run_feed(slug):
                     active,
                     consume,
                     client,
+                    progress=progress,
                 )
         else:
             directory = source_dir(slug)

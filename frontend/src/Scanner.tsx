@@ -257,12 +257,12 @@ export function Scanner() {
                   discovery.
                 </p>
               )}
-              <Field name="Product pages per scan">
+              <Field name="Target items per scan">
                 <input
                   name="pages"
                   type="number"
                   min={1}
-                  max={5}
+                  max={200}
                   defaultValue={row.config.page_budget}
                 />
               </Field>
@@ -362,6 +362,14 @@ export function Scanner() {
             ))}
           </div>
           <h3>Scan activity</h3>
+          {row.status === "running" && row.progress && (
+            <p role="status">
+              {row.progress.parsed_products || 0} /{" "}
+              {row.progress.target_products} items collected ·{" "}
+              {row.progress.result_pages || 0} result pages ·{" "}
+              {row.progress.failed_products || 0} item errors
+            </p>
+          )}
           <p>
             {row.unique} unique listings · {row.duplicates} unchanged records ·{" "}
             {row.opportunities} qualifying observations today
@@ -369,7 +377,7 @@ export function Scanner() {
           <p>
             Next scan {when(row.next_scan)} · Last failure{" "}
             {when(row.last_failure)} · Average run {row.average_ms ?? "—"} ms ·
-            Live request budget {row.live_request_budget}
+            Target items per scan {row.config.page_budget}
           </p>
           {row.logs.length ? (
             row.logs.map((l: Row) => (
@@ -379,7 +387,18 @@ export function Scanner() {
                   ? l.page_requests + " public page requests"
                   : l.files + " files"}{" "}
                 · {l.created} new · {l.changed} changed{" "}
+                {l.target_products && (
+                  <>
+                    {" "}
+                    · {l.parsed_products || 0} / {l.target_products} items ·{" "}
+                    {l.result_pages || 0} result pages ·{" "}
+                    {l.failed_products || 0} item errors{" "}
+                  </>
+                )}
                 {l.error && " · " + l.error}
+                {l.recent_errors?.length > 0 && (
+                  <small>{l.recent_errors.join(" · ")}</small>
+                )}
               </p>
             ))
           ) : (

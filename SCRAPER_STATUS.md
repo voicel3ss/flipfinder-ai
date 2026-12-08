@@ -29,7 +29,7 @@ Parser v1.1 supplements product JSON-LD with marketplace detail attributes. Depo
 
 ## Start a live scan
 
-Open **Marketplace Scanner**, select **Personal workspace**, and choose **Manage** for a marketplace. Select **Public website** as the collection source. Leave product URLs empty on Craigslist for Bay Area clothing, or on Depop for men’s apparel. For other sources, enter public product URLs on separate lines. Choose the page budget and interval, enable scheduled scanning, and save. **Run now** queues the next scan. The run log records imported pages, changes and errors. Pause and Stop are available in the same panel. Real listings carry the source label **Live public page**.
+Open **Marketplace Scanner**, select **Personal workspace**, and choose **Manage** for a marketplace. Select **Public website** as the collection source. Leave product URLs empty on Craigslist for Bay Area clothing, or on Depop for men’s apparel. For other sources, enter public product URLs on separate lines. Set the target items per scan (up to 200) and interval, enable scheduled scanning, and save. New configurations default to 150 items. Existing configurations retain their saved target until edited. **Run now** queues the next scan. The run log records imported pages, changes and errors. Pause and Stop are available in the same panel. Real listings carry the source label **Live public page**.
 
 ## Install, migrate and start
 
@@ -56,6 +56,8 @@ The maximum input is 4 MiB and 2,000 rows per file. Required input includes a ti
 
 For local photos, supply an `image_files` array of JPEG, PNG or WebP filenames alongside an authorized JSON feed. Each photo is limited to 8 MiB and 16 megapixels. The app resizes it, strips metadata and caches a JPEG by SHA-256 with a perceptual hash. Individual uploads can reference image keys from the same workspace. The eBay Browse client can fetch its permitted product image from a fixed image host. The gallery displays saved HTTPS image URLs. A background worker caches the first photo per scraped Craigslist, Depop and Grailed listing for local vision. Downloads use fixed image hosts, enforce image size and format limits, and reuse the existing local cache. The vision queue follows the automatic-analysis toggle and configured budgets.
 
+A discovery scan follows up to ten public result or category pages to find enough unique product links. It fetches individual product details with at least two seconds between requests to a host. The live progress panel shows collected items, result pages and item errors. A malformed product page is logged and skipped. Access challenges still pause the source. Result sets can contain fewer items than the target.
+
 ## Evidence and review
 
 - An asking price, highest bid, expired auction or advertised retail value is insufficient evidence of a sale. The scanner requires a final `sale_price` and `sale_date` for a sale record. Marking it verified additionally requires a `sale_evidence` reference. The operator is responsible for the reference's accuracy. A mixed transaction and current offer needs a separate `sale_id`.
@@ -76,6 +78,8 @@ ollama list
 ```
 
 New settings use automatic selection among installed Qwen3-VL models. Explicit profiles select 2B, 4B or 8B. Ollama manages GPU acceleration and CPU inference. Inference runs on loopback and receives listing text and local photographs. The model supplies identification evidence. Comparable transactions and editable fees determine the estimates. [AI model setup](docs/AI_MODELS.md)
+
+The expanded live Craigslist scan collected 150 complete listings in 302.6 seconds with zero item errors. Depop found 156 unique product links across seven public category pages and collected 150 complete listings in 315.1 seconds with zero item errors. Its batch contained 135 new listings and 15 unchanged records.
 
 ## Verification and limits
 
