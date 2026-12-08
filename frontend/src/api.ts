@@ -84,5 +84,12 @@ export function photo(r: Row, s: Space) {
   if (r.image_keys?.length) return url("images/" + r.image_keys[0], s);
   if (s === "demo" && r.demo_art != null)
     return "/demo/" + r.demo_art + ".webp";
-  return undefined;
+  return r.image_urls?.find((value: string) => {
+    try {
+      const image = new URL(value);
+      return image.protocol === "https:" && !image.username && !image.password;
+    } catch {
+      return false;
+    }
+  });
 }

@@ -89,6 +89,8 @@ export function Photo({ r }: { r: Row }) {
   return src ? (
     <img
       className="photo"
+      loading="lazy"
+      referrerPolicy="no-referrer"
       src={src}
       alt={space === "demo" ? "Synthetic garment illustration" : r.title}
     />

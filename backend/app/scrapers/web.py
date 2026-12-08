@@ -114,7 +114,7 @@ def craigslist_offers(soup):
                 "availability": "available",
                 "region": location.get_text(" ", strip=True) if location else None,
             },
-            "Live public page Â· Craigslist",
+            "Live public page · Craigslist",
         )
     return list(offers.values())
 
@@ -193,7 +193,7 @@ def collect(slug, urls, budget, cursor, active, consume, client, sleep=time.slee
                 row["url"] = urljoin(url, row["url"])
             objects.append(
                 ADAPTERS[slug].normalize_listing(
-                    row, f"Live public page Â· {ADAPTERS[slug].name}"
+                    row, f"Live public page · {ADAPTERS[slug].name}"
                 )
             )
         consume(objects, (index + 1) % len(urls))

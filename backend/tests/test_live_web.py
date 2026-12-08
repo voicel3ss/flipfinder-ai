@@ -35,7 +35,7 @@ def test_live_category_through_scheduler(client, monkeypatch):
     report = client.get("/api/listings").json()["items"][0]
     assert (
         report["asking_price"] == "24"
-        and report["provenance"] == "Live public page Â· Depop"
+        and report["provenance"] == "Live public page " + chr(183) + " Depop"
     )
     with Session() as db:
         state = manager.state(db, "personal", "depop")
@@ -168,3 +168,51 @@ def test_craigslist_detail_without_jsonld_keeps_visible_data():
     assert row["size"] == "M" and row["description"] == "Full description"
     assert row["image_urls"] == ["https://images.craigslist.org/example.jpg"]
     assert row["asking_price"] is None
+
+
+def test_scraped_photo_enters_local_vision_input(client, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from backend.app.database import records
+    from backend.app.scrapers import manager
+    from backend.app.vision import image_path
+
+    image = io.BytesIO()
+    Image.new("RGB", (32, 48), "blue").save(image, "JPEG")
+    sample = {
+        "external_id": "photo-test",
+        "title": "Vintage jacket",
+        "currency": "USD",
+        "price": 24,
+        "image_urls": ["https://images.craigslist.org/sample.jpg"],
+    }
+    assert client.post(
+        "/api/scanner/craigslist/import?format=json", json=sample
+    ).is_success
+    with Session.begin() as db:
+        row = records(db, "personal", "listing")[0]
+        ident = row.id
+        row.payload = {**row.payload, "provenance": "Live public page · Craigslist"}
+    constructor = httpx.Client
+    monkeypatch.setattr(
+        manager.httpx,
+        "Client",
+        lambda **kwargs: constructor(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200,
+                    content=image.getvalue(),
+                    headers={"Content-Type": "image/jpeg"},
+                )
+            )
+        ),
+    )
+    manager.photo_tick()
+    manager.photo_tick()
+    with Session() as db:
+        row = records(db, "personal", "listing")[0]
+        assert len(row.payload["image_keys"]) == 1
+        assert image_path("personal", row.payload["image_keys"][0]).is_file()
+    assert client.post(f"/api/listings/{ident}/vision").is_success

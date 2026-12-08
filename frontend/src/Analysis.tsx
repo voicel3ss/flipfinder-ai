@@ -646,13 +646,24 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
           </details>
           <h3>Product identification</h3>
           <p>{r.description || "No seller description supplied."}</p>
-          {r.image_keys?.length > 0 && (
+          {(r.image_keys?.length > 0 || r.image_urls?.length > 0) && (
             <div className="gallery">
-              {r.image_keys.map((k: string) => (
+              {[
+                ...(r.image_keys || []).map((k: string) => url("images/" + k, space)),
+                ...(r.image_urls || []).slice(r.photo_attempt_url && r.image_keys?.length ? 1 : 0).filter((u: string) => {
+                    try {
+                      return new URL(u).protocol === "https:";
+                    } catch {
+                      return false;
+                    }
+                  }),
+              ].map((src: string) => (
                 <img
-                  key={k}
-                  src={url("images/" + k, space)}
-                  alt="Uploaded product view"
+                  key={src}
+                  src={src}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  alt={r.title + " product view"}
                 />
               ))}
             </div>

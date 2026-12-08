@@ -630,7 +630,11 @@ def start_workers():
         id="sqlite-maintenance",
         replace_existing=True,
     )
-    from .scrapers.manager import alert_tick, embedding_tick, tick
+    from .scrapers.manager import alert_tick, embedding_tick, photo_tick, tick
+
+    scheduler.add_job(
+        photo_tick, "interval", seconds=3, id="scanner-photos", replace_existing=True
+    )
 
     scheduler.add_job(
         embedding_tick,

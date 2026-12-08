@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import Field
@@ -403,7 +404,9 @@ def run_feed(slug):
                     set_state(db, "personal", slug, web_cursor=next_cursor)
                 for field, count in result.items():
                     total[field] += count
-                total["parsed_products"] = total.get("parsed_products", 0) + len(objects)
+                total["parsed_products"] = total.get("parsed_products", 0) + len(
+                    objects
+                )
 
             with web.http_client() as client:
                 total["page_requests"] = web.collect(
@@ -559,6 +562,86 @@ def tick():
                 continue
             set_state(db, "personal", slug, status="running")
         run_feed(slug)
+
+
+def photo_tick():
+    from ..vision import store_image
+
+    hosts = {
+        "Craigslist": "images.craigslist.org",
+        "Depop": "media-photos.depop.com",
+        "Grailed": "media-assets.grailed.com",
+    }
+    with Session() as db:
+        target = next(
+            (
+                r
+                for r in records(db, "personal", "listing")
+                if r.payload.get("provenance", "").startswith("Live public page")
+                and r.payload.get("image_urls")
+                and not r.payload.get("image_keys")
+                and r.payload.get("photo_attempt_url") != r.payload["image_urls"][0]
+            ),
+            None,
+        )
+        if target is None:
+            return
+        ident, source, market = (
+            target.id,
+            target.payload["image_urls"][0],
+            target.payload["marketplace"],
+        )
+    try:
+        parsed = urlsplit(source)
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != hosts.get(market)
+            or parsed.port not in (None, 443)
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("Unsupported marketplace image host")
+        with (
+            httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client,
+            client.stream("GET", source) as response,
+        ):
+            if response.status_code != 200 or response.headers.get(
+                "content-type", ""
+            ).split(";")[0] not in ("image/jpeg", "image/png", "image/webp"):
+                raise ValueError(
+                    f"Image server returned HTTP {response.status_code} or an unsupported format"
+                )
+            raw = bytearray()
+            for chunk in response.iter_bytes(65536):
+                raw.extend(chunk)
+                if len(raw) > 8 * 1024 * 1024:
+                    raise ValueError("Image exceeds 8 MiB")
+        with Session.begin() as db:
+            row = db.get(Record, ident)
+            if (
+                not row
+                or row.payload.get("image_urls", [])[:1] != [source]
+                or row.payload.get("image_keys")
+            ):
+                return
+            key = store_image(db, "personal", bytes(raw))
+            row.payload = {
+                **row.payload,
+                "image_keys": [key],
+                "image_hashes": [lookup(db, "personal", "image", key).payload["phash"]],
+                "photo_attempt_url": source,
+                "photo_error": None,
+            }
+            services.process_candidates(db, "personal", rows=[row], scanner_batch=True)
+    except (httpx.HTTPError, ValueError, OSError) as exc:
+        with Session.begin() as db:
+            row = db.get(Record, ident)
+            if row and row.payload.get("image_urls", [])[:1] == [source]:
+                row.payload = {
+                    **row.payload,
+                    "photo_attempt_url": source,
+                    "photo_error": str(exc)[:180],
+                }
 
 
 def embedding_tick():

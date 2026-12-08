@@ -19,4 +19,17 @@ describe("workspace display", () => {
     expect(money("32.10", "USD", 2)).toBe("$32.10");
     expect(day("2025-01-10")).toMatch(/10/);
   });
+  it("displays scraped photos and prefers local copies", () => {
+    const image = "https://images.craigslist.org/item.jpg";
+    expect(photo({ image_urls: [image] }, "personal")).toBe(image);
+    expect(
+      photo({ image_keys: ["local"], image_urls: [image] }, "personal"),
+    ).toBe("/api/images/local?space=personal");
+    expect(
+      photo(
+        { image_urls: ["javascript:alert(1)", "invalid", image] },
+        "personal",
+      ),
+    ).toBe(image);
+  });
 });
