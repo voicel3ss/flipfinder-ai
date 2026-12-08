@@ -169,6 +169,9 @@ class Watchlist(Model):
 
 
 class Fee(Model):
+    minimum_marketplace: Money = Decimal(0)
+    fee_tax_rate: Rate = Decimal(0)
+    marketplace_tax: bool = False
     currency: Annotated[str, Field(pattern="^[A-Z]{3}$")] = "USD"
     rate: Rate = Decimal("0.10")
     processing_rate: Rate = Decimal(0)
@@ -186,12 +189,26 @@ class Fee(Model):
 
     @model_validator(mode="after")
     def valid_rates(self):
-        if self.rate + self.processing_rate + self.promotion_rate >= 1:
+        tax_multiplier = 1 + self.fee_tax_rate
+        if (
+            self.rate * (tax_multiplier if self.marketplace_tax else 1)
+            + self.processing_rate * tax_multiplier
+            + self.promotion_rate
+            >= 1
+        ):
             raise ValueError("Combined selling fee rate must be less than 100%")
         return self
 
 
 class Settings(Model):
+    market_research: bool = False
+    market_detail_budget: int = Field(default=120, ge=0, le=500)
+    estimated_tax_rate: Rate = Decimal("0.10")
+    estimated_cleaning: Money = Decimal("2")
+    estimated_pickup: Money = Decimal("5")
+    asking_discount: Annotated[Decimal, Field(ge=0, le=Decimal("0.50"))] = Decimal(
+        "0.15"
+    )
     max_price: Money = Decimal(100)
     min_profit: Money = Decimal(25)
     min_roi: float = Field(default=50, ge=0, le=10000)

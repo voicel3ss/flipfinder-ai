@@ -431,6 +431,55 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
                 day(r.comparable_date_range[1]) +
                 "."}
           </p>
+          {r.valuation_basis && (
+            <p>
+              <Badge
+                tone={
+                  r.valuation_basis === "Active asking prices" ? "amber" : ""
+                }
+              >
+                {r.valuation_basis}
+              </Badge>
+            </p>
+          )}
+          {r.market_references?.length > 0 && (
+            <details open>
+              <summary>
+                Market asking-price evidence ({r.market_reference_count})
+              </summary>
+              <p>
+                Observed median {symbol(r.market_asking_median)}. These listings
+                show seller asking prices. Negotiation, shipping and sale timing
+                can change the result.
+              </p>
+              {r.market_references.map((q: Row) => (
+                <p key={q.url}>
+                  <a href={q.url} target="_blank" rel="noreferrer">
+                    {q.title}
+                  </a>{" "}
+                  · {symbol(q.asking_price)} ·{" "}
+                  {q.condition || "Condition unreported"} · Observed{" "}
+                  {day(q.observed || q.last_checked)}
+                </p>
+              ))}
+            </details>
+          )}
+          {r.cost_assumptions?.length > 0 && (
+            <details open>
+              <summary>Estimated expenses and sources</summary>
+              {r.cost_assumptions.map((c: Row) => (
+                <p key={c.field}>
+                  {c.field.replaceAll("_", " ")} · {symbol(c.amount)} (
+                  {symbol(c.low)}–{symbol(c.high)}) · {c.basis}{" "}
+                  {c.source && (
+                    <a href={c.source} target="_blank" rel="noreferrer">
+                      Source
+                    </a>
+                  )}
+                </p>
+              ))}
+            </details>
+          )}
           <div className="statrows">
             <p>
               Conservative → optimistic resale{" "}
@@ -579,7 +628,8 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
             </table>
           </div>
           <p className="hint">
-            {r.fee_source || "No eligible destination."}{" "}
+            {r.fee_source?.startsWith("https://") ? <a href={r.fee_source} target="_blank" rel="noreferrer">Published fee schedule</a> : r.fee_source || "No eligible destination."}{" "}
+            {r.fee_assumptions}{" "}
             {r.fee_source && !r.fee_verified
               ? "Fee schedule is unverified."
               : ""}
@@ -649,8 +699,12 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
           {(r.image_keys?.length > 0 || r.image_urls?.length > 0) && (
             <div className="gallery">
               {[
-                ...(r.image_keys || []).map((k: string) => url("images/" + k, space)),
-                ...(r.image_urls || []).slice(r.photo_attempt_url && r.image_keys?.length ? 1 : 0).filter((u: string) => {
+                ...(r.image_keys || []).map((k: string) =>
+                  url("images/" + k, space),
+                ),
+                ...(r.image_urls || [])
+                  .slice(r.photo_attempt_url && r.image_keys?.length ? 1 : 0)
+                  .filter((u: string) => {
                     try {
                       return new URL(u).protocol === "https:";
                     } catch {

@@ -299,6 +299,11 @@ const labels: Record<string, string> = {
   daily_budget: "Daily acquisition budget ($)",
   preferred_days: "Preferred resale time (days)",
   daily_inferences: "Daily inference limit",
+  market_detail_budget: "Daily market detail-page limit",
+  estimated_tax_rate: "Purchase tax planning rate (0–1)",
+  estimated_cleaning: "Cleaning and repair allowance",
+  estimated_pickup: "Local pickup travel allowance",
+  asking_discount: "Asking-price negotiation discount (0–0.5)",
   scanner_vision_percent: "Scanner vision allocation (%)",
   concurrency: "Concurrent analyses",
   inference_timeout: "Inference timeout (seconds)",
@@ -429,6 +434,31 @@ export function Preferences({
               ))}
             </div>
           </details>
+          <details className="padded" open>
+            <summary>Market research and expense estimates</summary>
+            <Field name="Use market research and estimated expenses">
+              <input
+                type="checkbox"
+                checked={!!p.market_research}
+                onChange={(e) => set("market_research", e.target.checked)}
+              />
+            </Field>
+            <p>
+              Verified completed sales take priority. Asking-price estimates are
+              provisional and show their source listings. Shipping estimates use
+              category weights and current carrier guidance. Confirm the
+              checkout quote and your local tax rate.
+            </p>
+            <div className="formgrid">
+              {nums([
+                "market_detail_budget",
+                "estimated_tax_rate",
+                "estimated_cleaning",
+                "estimated_pickup",
+                "asking_discount",
+              ])}
+            </div>
+          </details>
         </section>
         <section className="panel">
           <div className="panelhead">
@@ -446,12 +476,13 @@ export function Preferences({
               Rate fields use fractions (0.10 = 10%). Verify your agreement
               before relying on the estimate.
             </p>
+            {p.market_research && <p className="hint">Market research applies the researched US fee rules to default illustrative schedules. Editing a schedule takes precedence.</p>}
             <div className="formgrid">
               {Object.entries(fee)
                 .filter(([k]) => k !== "enabled")
                 .map(([k, v]) => (
                   <Field key={k} name={k.replaceAll("_", " ")}>
-                    <input
+                    {typeof v === "boolean" ? <input type="checkbox" checked={v} onChange={e=>setFee(k,e.target.checked)}/> : <input
                       type={
                         k === "verified_on"
                           ? "date"
@@ -467,7 +498,7 @@ export function Preferences({
                       step="any"
                       value={String(v ?? "")}
                       onChange={(e) => setFee(k, e.target.value || null)}
-                    />
+                    />}
                   </Field>
                 ))}
             </div>

@@ -49,6 +49,10 @@ Open **Marketplace Scanner** to discover Bay Area clothing on Craigslist, scan D
 - **Notifications** use an in-app center. Desktop notifications require permission and an open dashboard. Discord requires both an explicitly configured `DISCORD_WEBHOOK_URL` and the personal workspace setting. Demo opportunities never generate purchase alerts.
 - **Local storage** lives in `data/runtime`. Stop the application and copy that directory for a consistent backup. Imported photos are normalized JPEGs stored by content hash. Keep `.env` and local data private. `FLIPFINDER_DATA` can select an alternative data directory.
 
+## Market research and estimates
+
+Personal workspace now supports a sourced asking-price library, focused brand and garment research, and explicit expense assumptions. Completed sales take priority. Provisional estimates show the matching listings and cost sources. See [market research and expense methodology](docs/MARKET_RESEARCH.md).
+
 ## Local AI
 
 Text matching, duplicate detection, comparable valuation and inventory work without a model. To enable image analysis, install [Ollama](https://ollama.com/download), start its local service, then explicitly download one vision model:

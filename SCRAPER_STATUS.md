@@ -99,3 +99,9 @@ A local benchmark parsed, persisted and valued 500 synthetic offers against the 
 There is no Playwright crawler, remote-feed polling, currency conversion, independent authentication of fashion items or automated transaction execution. The scanner does not infer a garment's vintage status from a seller's promotional claim. Marketplace-specific export aliases and synthetic files do not establish compatibility with every seller's export. Live Discord delivery and broader hardware profiles require separate validation.
 
 Additional marketplace discovery modules need live testing against their public category and product markup.
+
+## Market research and expense estimates — December 8, 2026
+
+Enabled automatic public asking-price research in the Personal workspace. The validation run collected 2,963 unique references and checked 120 full product pages without detail errors. Of 466 live listings, 23 had at least three compatible fresh references after size, audience and distinctive-feature checks. None of those estimates showed positive profit after the configured expenses. Research refreshes every six hours and detail checks use an editable daily request budget.
+
+Resale, profit, ROI and scores now use available compatible market evidence with explicit provisional labels. Verified completed transactions retain priority. Missing shipping uses a sourced US carrier planning range, explicit quotes retain precedence, and seller fees follow the reviewed standard US schedules where supported. Tax, cleaning, pickup, negotiation discount and parcel assumptions remain estimates. See [research methods and official sources](docs/MARKET_RESEARCH.md).

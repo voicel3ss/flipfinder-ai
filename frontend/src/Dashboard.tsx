@@ -497,6 +497,9 @@ export function Opportunities({ name }: { name: string }) {
                   <p>
                     {r.condition} · {r.size ?? "Unknown size"}
                   </p>
+                  {r.valuation_basis === "Active asking prices" && (
+                    <small>Provisional · asking-price evidence</small>
+                  )}
                   <div className="between">
                     <span>Ask {money(r.asking_price, r.currency)}</span>
                     <b className="positive">

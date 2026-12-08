@@ -28,8 +28,6 @@ from .database import (
     put,
     records,
 )
-from .scrapers import manager as scanner
-from .scrapers.registry import ADAPTERS
 from .engine import cents, normalized
 from .marketplaces import IntegrationError, connections, ebay
 from .schema import (
@@ -44,6 +42,8 @@ from .schema import (
     Space,
     Watchlist,
 )
+from .scrapers import manager as scanner
+from .scrapers.registry import ADAPTERS
 from .vision import diagnostics, embed, image_embedding, image_path, store_image
 
 
@@ -195,6 +195,7 @@ def summary_row(report):
         "overrides",
         "vision",
         "description",
+        "market_references",
     }
     return {k: v for k, v in report.items() if k not in details}
 
@@ -561,6 +562,34 @@ def watchlist(obj: Watchlist, space: Space = "personal", db=DB):
 @app.get("/api/settings")
 def settings(space: Space = "personal", db=DB):
     return prefs(db, space)
+
+
+@app.get("/api/market-research")
+def market_research_status(space: Space = "personal", db=DB):
+    state = lookup(db, space, "market_state", "refresh")
+    details = lookup(db, space, "market_state", "details")
+    quotes = records(db, space, "market_quote")
+    return {
+        "state": state.payload if state else {"status": "Not run"},
+        "quotes": len(quotes),
+        "detailed_quotes": sum(
+            bool(r.payload.get("details_checked")) and not r.payload.get("detail_error")
+            for r in quotes
+        ),
+        "details": details.payload if details else {},
+    }
+
+
+@app.post("/api/market-research/refresh")
+def queue_market_research(space: Space = "personal", db=DB):
+    if space != "personal" or not prefs(db, space).market_research:
+        raise ValueError("Enable market research in Personal workspace Settings first")
+    current = lookup(db, space, "market_state", "refresh")
+    if current and current.payload.get("status") == "running":
+        return current.payload
+    return public(
+        put(db, space, "market_state", "refresh", {"status": "queued", "next_run": ""})
+    )
 
 
 @app.patch("/api/settings")

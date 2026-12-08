@@ -6,6 +6,11 @@ import { Badge, Empty, Field, Modal, Msg, Title, useData, useDesk } from "./ui";
 
 export function Research() {
   const { space, act } = useDesk();
+  const research = useData<Row>(
+    "market-research",
+    { state: {}, quotes: 0 },
+    15000,
+  );
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const { data, error } = useData<Row>(
@@ -32,6 +37,34 @@ export function Research() {
         </button>
       </Title>
       <Importer kind="comparables" />
+      <section className="panel padded">
+        <h2>Market reference library</h2>
+        <p>{research.data.detailed_quotes || 0} references checked against full product pages · {research.data.details?.status || "Pending"}</p>
+        <p>
+          {research.data.quotes} observed asking prices ·{" "}
+          {research.data.state.status} · Last refresh{" "}
+          {day(research.data.state.finished)}
+        </p>
+        <button
+          onClick={() =>
+            act(
+              () => api("market-research/refresh", space, "POST"),
+              "Market refresh queued",
+            )
+          }
+        >
+          Refresh market evidence
+        </button>
+        <p>
+          Asking-price references support provisional estimates. Completed
+          transactions below supply stronger resale evidence.
+        </p>
+        {research.data.state.errors?.map((error: string, i: number) => (
+          <p key={i} className="hint">
+            {error}
+          </p>
+        ))}
+      </section>
       <section className="panel">
         <div className="panelhead">
           <h2>
@@ -431,7 +464,9 @@ export function Watchlists() {
                     <select name="mode" defaultValue={editing.mode}>
                       <option value="known">Known product</option>
                       <option value="exploration">Hidden gem</option>
-                      <option value="misspelling">Misspellings & aliases</option>
+                      <option value="misspelling">
+                        Misspellings & aliases
+                      </option>
                     </select>
                   </Field>
                   <Field name="One search per line">

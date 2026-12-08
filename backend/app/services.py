@@ -31,6 +31,23 @@ def reports(db, space, only=None, overrides=None, rows=None):
         normalized(r.payload["name"]): r.payload for r in records(db, space, "brand")
     }
     settings = prefs(db, space)
+    quotes = []
+    researched_brands = set()
+    if settings.market_research:
+        quotes = [r.payload for r in records(db, space, "market_quote")]
+        researched_brands = {q.get("brand") for q in quotes if q.get("brand")}
+        quotes += [
+            {**r.payload, "observed": r.payload.get("last_checked")}
+            for r in records(db, space, "listing")
+        ]
+    quote_index = defaultdict(list)
+    if quotes:
+        from .market_research import brand_key, product_family, title_brand
+
+        for quote in quotes:
+            quote_index[
+                (brand_key(quote.get("brand")), product_family(quote)[0])
+            ].append(quote)
     spent = sum(
         Decimal(r.payload["actual_cost"])
         for r in records(db, space, "inventory")
@@ -41,6 +58,8 @@ def reports(db, space, only=None, overrides=None, rows=None):
     targets = [only] if only is not None else rows
     for r in targets if targets is not None else records(db, space, "listing"):
         item = {**r.payload, "id": r.id, "workspace": space, **(overrides or {})}
+        if researched_brands:
+            item = title_brand(item, researched_brands)
         vision = item.get("vision") or {}
         candidates = sorted(
             vision.get("brand_candidates", []), key=lambda c: -c["confidence"]
@@ -58,7 +77,14 @@ def reports(db, space, only=None, overrides=None, rows=None):
             item["auction_end"]
         ) <= datetime.now(timezone.utc):
             item["availability"] = "ended"
-        result = evaluate(item, sales[item["currency"]], settings, spent)
+        candidates = (
+            quote_index.get((brand_key(item.get("brand")), product_family(item)[0]), [])
+            if quotes
+            else []
+        )
+        result = evaluate(
+            item, sales[item["currency"]], settings, spent, market_quotes=candidates
+        )
         result.pop("visual_embedding", None)
         result["comparables"] = [
             {k: v for k, v in c.items() if k != "visual_embedding"}
@@ -630,7 +656,19 @@ def start_workers():
         id="sqlite-maintenance",
         replace_existing=True,
     )
+    from .market_research import enrich_market, refresh_market
     from .scrapers.manager import alert_tick, embedding_tick, photo_tick, tick
+
+    scheduler.add_job(
+        refresh_market,
+        "interval",
+        minutes=1,
+        id="market-research",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        enrich_market, "interval", minutes=2, id="market-details", replace_existing=True
+    )
 
     scheduler.add_job(
         photo_tick, "interval", seconds=3, id="scanner-photos", replace_existing=True

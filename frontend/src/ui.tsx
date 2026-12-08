@@ -198,7 +198,12 @@ export function ProductTable({ items }: { items: Row[] }) {
                 </button>
               </td>
               <td>{money(r.asking_price, r.currency)}</td>
-              <td>{money(r.expected, r.currency)}</td>
+              <td>
+                {money(r.expected, r.currency)}
+                {r.valuation_basis === "Active asking prices" && (
+                  <small className="hint">Provisional · asking prices</small>
+                )}
+              </td>
               <td className={Number(r.profit) > 0 ? "positive" : ""}>
                 {money(r.profit, r.currency)}
               </td>

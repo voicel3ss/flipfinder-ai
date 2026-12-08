@@ -58,9 +58,17 @@ def identify(item, brands):
 
 
 def finances(item, resale, fee: Fee, min_roi=50):
-    rate = fee.rate + fee.processing_rate + fee.promotion_rate
+    tax_multiplier = 1 + fee.fee_tax_rate
+    marketplace_rate = fee.rate * (tax_multiplier if fee.marketplace_tax else 1)
+    processing_rate = fee.processing_rate * tax_multiplier
+    rate = marketplace_rate + processing_rate + fee.promotion_rate
     fixed = fee.fixed + fee.outbound + fee.packaging + fee.other
+    base_fixed = fixed
+    full_rate = rate
     gross = D(resale) + fee.shipping_revenue
+    if gross * marketplace_rate < fee.minimum_marketplace:
+        rate -= marketplace_rate
+        fixed += fee.minimum_marketplace
     fees = cents(gross * rate + fixed)
     proceeds = cents(gross - fees)
     price = (
@@ -76,8 +84,10 @@ def finances(item, resale, fee: Fee, min_roi=50):
         "net_proceeds": proceeds,
         "selling_costs": fees,
         "fee_breakdown": {
-            "marketplace": cents(gross * fee.rate),
-            "processing": cents(gross * fee.processing_rate),
+            "marketplace": max(
+                cents(gross * marketplace_rate), fee.minimum_marketplace
+            ),
+            "processing": cents(gross * processing_rate),
             "promotional": cents(gross * fee.promotion_rate),
             "flat": fee.fixed,
             "packaging": fee.packaging,
@@ -109,9 +119,14 @@ def finances(item, resale, fee: Fee, min_roi=50):
             roi=cents(100 * profit / cost) if cost else None,
             break_even=max(
                 D(0),
-                ((cost + fixed) / (1 - rate) - fee.shipping_revenue).quantize(
-                    CENT, rounding=ROUND_CEILING
-                ),
+                (
+                    max(
+                        (cost + base_fixed) / (1 - full_rate),
+                        (cost + base_fixed + fee.minimum_marketplace)
+                        / (1 - processing_rate - fee.promotion_rate),
+                    )
+                    - fee.shipping_revenue
+                ).quantize(CENT, rounding=ROUND_CEILING),
             ),
         )
     return result
@@ -280,7 +295,18 @@ def evidence(item, sales, prefs):
     }
 
 
-def evaluate(item, sales, prefs, spent=0):
+def evaluate(item, sales, prefs, spent=0, market_quotes=None):
+    cost_assumptions = []
+    if prefs.market_research:
+        from .market_research import (
+            asking_evidence,
+            costs,
+            fee_for,
+            product_family,
+            scenario,
+        )
+
+        item, cost_assumptions = costs(item, prefs)
     results = []
     matched = [s for s in sales if match(item, s)]
     for market in sorted({s["marketplace"] for s in matched}):
@@ -294,6 +320,18 @@ def evaluate(item, sales, prefs, spent=0):
         ev = evidence(item, [s for s in matched if s["marketplace"] == market], prefs)
         if ev["expected"] is None:
             continue
+        if prefs.market_research:
+            fee = fee_for(market, item, ev["expected"], prefs)
+        conservative_item, conservative_fee = (
+            scenario(item, cost_assumptions, fee, "high")
+            if prefs.market_research
+            else (item, fee)
+        )
+        optimistic_item, optimistic_fee = (
+            scenario(item, cost_assumptions, fee, "low")
+            if prefs.market_research
+            else (item, fee)
+        )
         fin = finances(item, ev["expected"], fee, prefs.min_roi)
         results.append(
             {
@@ -302,12 +340,54 @@ def evaluate(item, sales, prefs, spent=0):
                 "destination": market,
                 "fee_source": fee.source,
                 "fee_verified": fee.verified_on,
-                "conservative_profit": finances(item, ev["conservative"], fee)[
-                    "profit"
-                ],
-                "optimistic_profit": finances(item, ev["optimistic"], fee)["profit"],
+                "fee_assumptions": fee.assumptions,
+                "conservative_profit": finances(
+                    conservative_item, ev["conservative"], conservative_fee
+                )["profit"],
+                "optimistic_profit": finances(
+                    optimistic_item, ev["optimistic"], optimistic_fee
+                )["profit"],
             }
         )
+    if prefs.market_research and not results:
+        quotes = market_quotes or []
+        for market in sorted({q["marketplace"] for q in quotes}):
+            if item.get("destination") and item["destination"] != market:
+                continue
+            ev = asking_evidence(
+                item, [q for q in quotes if q["marketplace"] == market], prefs
+            )
+            if not ev:
+                continue
+            fee = fee_for(market, item, ev["expected"], prefs)
+            if (
+                not fee.enabled
+                or fee.currency != item["currency"]
+                or fee.region.upper() != item.get("market_region", "US")
+            ):
+                continue
+            conservative_item, conservative_fee = scenario(
+                item, cost_assumptions, fee, "high"
+            )
+            optimistic_item, optimistic_fee = scenario(
+                item, cost_assumptions, fee, "low"
+            )
+            results.append(
+                {
+                    **ev,
+                    **finances(item, ev["expected"], fee, prefs.min_roi),
+                    "destination": market,
+                    "fee_source": fee.source,
+                    "fee_verified": fee.verified_on,
+                    "fee_assumptions": fee.assumptions,
+                    "conservative_profit": finances(
+                        conservative_item, ev["conservative"], conservative_fee
+                    )["profit"],
+                    "optimistic_profit": finances(
+                        optimistic_item, ev["optimistic"], optimistic_fee
+                    )["profit"],
+                }
+            )
     results.sort(
         key=lambda r: (
             r["confidence"] >= prefs.min_confidence
@@ -348,9 +428,20 @@ def evaluate(item, sales, prefs, spent=0):
         "fee_breakdown": {},
     }
     risks = []
+    if cost_assumptions:
+        risks.append("Estimated acquisition expenses")
+    if report.get("valuation_basis") == "Active asking prices":
+        risks.append("Provisional estimate from asking prices")
     if not selected or report["verified_count"] < prefs.min_verified:
         risks.append("Insufficient verified comparable sales")
-    if not item.get("brand") or not item.get("model") or item.get("identity_inferred"):
+    identified_family = (
+        prefs.market_research and item.get("brand") and product_family(item)[0]
+    )
+    if (
+        not item.get("brand")
+        or (not item.get("model") and not identified_family)
+        or item.get("identity_inferred")
+    ):
         risks.append("Uncertain product identity")
     if item.get("low_resolution"):
         risks.append("Low-resolution product photos")
@@ -425,6 +516,7 @@ def evaluate(item, sales, prefs, spent=0):
         and not item.get("purchased")
         and report["confidence"] >= prefs.min_confidence
         and report["verified_count"] >= prefs.min_verified
+        and not cost_assumptions
         and profit >= prefs.min_profit
         and roi >= prefs.min_roi
         and report["acquisition"]
@@ -479,6 +571,11 @@ def evaluate(item, sales, prefs, spent=0):
         "intended_destination": item.get("destination"),
         "score": score,
         "high_confidence": bool(known),
+        "cost_assumptions": cost_assumptions,
+        "valuation_basis": report.get(
+            "valuation_basis",
+            "Completed sales" if selected else "Insufficient evidence",
+        ),
         "opportunity_status": (
             "High confidence"
             if known
@@ -516,5 +613,8 @@ def evaluate(item, sales, prefs, spent=0):
             }
             for r in results
         ],
-        "method": "Recency- and match-weighted completed-sale quartiles. Evidence scores are heuristics.",
+        "method": report.get(
+            "method",
+            "Recency- and match-weighted completed-sale quartiles. Evidence scores are heuristics.",
+        ),
     }
