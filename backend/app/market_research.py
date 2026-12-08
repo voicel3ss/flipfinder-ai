@@ -51,13 +51,13 @@ CATEGORIES = [
     "/category/womens/tops/hoodies/",
     "/category/womens/bottoms/shorts/",
 ]
-# Ground Advantage Retail, effective Oct 4 2026: zone 1, zone 5, zone 8.
+# Ground Advantage Commercial, effective Oct 4 2026: zone 1, zone 5, zone 8.
 POSTAGE = {
-    ".5": ("8.40", "9.35", "10.20"),
-    "1": ("10.05", "11.70", "13.65"),
-    "2": ("11.30", "14.85", "19.80"),
-    "3": ("11.80", "15.70", "23.15"),
-    "4": ("13.05", "17.80", "25.65"),
+    ".5": ("7.33", "8.24", "8.95"),
+    "1": ("8.01", "9.29", "11.22"),
+    "2": ("8.39", "10.50", "13.42"),
+    "3": ("9.04", "12.12", "16.30"),
+    "4": ("9.93", "13.89", "19.06"),
 }
 TYPES = [
     ("boots", ("boots", "boot"), "4"),
@@ -181,7 +181,7 @@ def parcel(item):
         "expected": D(POSTAGE[weight][1]),
         "high": D(POSTAGE[weight][2]),
         "source": USPS,
-        "basis": "USPS retail Ground Advantage zone 1–8, category-estimated packed weight; domestic non-oversize parcel",
+        "basis": "USPS commercial Ground Advantage zone 1–8, category-estimated packed weight; domestic non-oversize parcel; assumes access to commercial labels; platform checkout may be lower",
     }
 
 
@@ -309,9 +309,17 @@ def fee_for(market, item, resale, settings):
     }
     if market == "Depop":
         common["source"] = DEPOP_SELLER
+        common["outbound"] = D(0)
+        common["assumptions"] = (
+            "US domestic, unboosted, buyer-paid Depop label. No seller shipping discount. Packaging remains seller-paid. Acquisition postage is a commercial-rate fallback until checkout."
+        )
         return Fee(rate=0, processing_rate=".033", fixed=".45", **common)
     if market == "Grailed":
         common["source"] = GRAILED_FEES
+        common["outbound"] = D(0)
+        common["assumptions"] = (
+            "US onboarded Stripe and buyer-paid Grailed Label assumed. Packaging remains seller-paid. Custom/self-shipped arrangements need an edited fee schedule."
+        )
         return Fee(
             rate=".06" if resale < 120 else ".09",
             minimum_marketplace="1.99" if resale < 120 else 0,
@@ -520,7 +528,7 @@ def scenario(item, assumptions, fee, bound):
     for assumption in assumptions:
         value[assumption["field"]] = assumption[bound]
     shipment = parcel(item)
-    if shipment and fee.source.startswith("https://"):
+    if shipment and fee.outbound > 0 and fee.source.startswith("https://"):
         fee = fee.model_copy(update={"outbound": shipment[bound]})
     return value, fee
 

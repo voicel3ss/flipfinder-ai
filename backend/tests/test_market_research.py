@@ -11,6 +11,7 @@ from backend.app.market_research import (
     costs,
     fee_for,
     parse_cards,
+    scenario,
 )
 from backend.app.schema import Fee, Settings
 
@@ -65,9 +66,9 @@ def test_estimated_costs_are_explicit_and_quotes_have_precedence():
     )
     assert value["shipping"] == "4.50" and assumptions == []
     value, assumptions = costs(item(marketplace="Depop"), settings)
-    assert value["shipping"] == "14.85"
+    assert value["shipping"] == "10.50"
     assert value["buyer_fees"] == "1.25"
-    assert next(a for a in assumptions if a["field"] == "shipping")["high"] == "19.80"
+    assert next(a for a in assumptions if a["field"] == "shipping")["high"] == "13.42"
 
 
 def test_public_market_evidence_never_becomes_verified_sales():
@@ -202,3 +203,19 @@ def test_market_evidence_reaches_dashboard_without_inventing_sales(client):
             assert records(db, "personal", "comparable") == []
     finally:
         client.patch("/api/settings", json=old)
+
+
+def test_buyer_paid_labels_do_not_become_seller_postage_in_any_scenario():
+    settings = Settings(market_research=True)
+    for market in ("Depop", "Grailed"):
+        value, assumptions = costs(item(marketplace=market), settings)
+        fee = fee_for(market, value, D(80), settings)
+        assert fee.outbound == 0
+        assert value["shipping"] == "10.50"
+        for bound in ("low", "high"):
+            _, adjusted = scenario(value, assumptions, fee, bound)
+            assert adjusted.outbound == 0
+        explicit = Fee(outbound="4.75")
+        settings.fees = {market: explicit}
+        assert fee_for(market, value, D(80), settings).outbound == D("4.75")
+        settings.fees = {}
