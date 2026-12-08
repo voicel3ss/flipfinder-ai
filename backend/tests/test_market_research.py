@@ -10,6 +10,7 @@ from backend.app.market_research import (
     comparable_weight,
     costs,
     fee_for,
+    parcel,
     parse_cards,
     scenario,
 )
@@ -66,9 +67,9 @@ def test_estimated_costs_are_explicit_and_quotes_have_precedence():
     )
     assert value["shipping"] == "4.50" and assumptions == []
     value, assumptions = costs(item(marketplace="Depop"), settings)
-    assert value["shipping"] == "10.50"
+    assert value["shipping"] == "5.99"
     assert value["buyer_fees"] == "1.25"
-    assert next(a for a in assumptions if a["field"] == "shipping")["high"] == "13.42"
+    assert next(a for a in assumptions if a["field"] == "shipping")["high"] == "6.49"
 
 
 def test_public_market_evidence_never_becomes_verified_sales():
@@ -211,7 +212,7 @@ def test_buyer_paid_labels_do_not_become_seller_postage_in_any_scenario():
         value, assumptions = costs(item(marketplace=market), settings)
         fee = fee_for(market, value, D(80), settings)
         assert fee.outbound == 0
-        assert value["shipping"] == "10.50"
+        assert value["shipping"] == ("5.99" if market == "Depop" else "10.50")
         for bound in ("low", "high"):
             _, adjusted = scenario(value, assumptions, fee, bound)
             assert adjusted.outbound == 0
@@ -219,3 +220,56 @@ def test_buyer_paid_labels_do_not_become_seller_postage_in_any_scenario():
         settings.fees = {market: explicit}
         assert fee_for(market, value, D(80), settings).outbound == D("4.75")
         settings.fees = {}
+
+
+def test_packed_weight_boundary_and_platform_specific_estimates():
+    settings = Settings()
+    light = item(marketplace="Depop", package_weight_oz="15.99")
+    assert parcel(light, settings=settings)["expected"] == D("1.99")
+    assert parcel(light | {"package_weight_oz": "16"}, settings=settings)[
+        "expected"
+    ] == D("5.99")
+    assert parcel(light | {"package_weight_oz": "160.01"}, settings=settings) is None
+    assert parcel(light | {"title": "Nike bundle", "package_weight_oz": None}) is None
+    assert parcel(light | {"title": "Nike bundle"})["expected"] == D("1.99")
+    assert parcel(light, "eBay")["expected"] == D("8.24")
+    assert parcel(item(marketplace="Depop", title="Pink dress shirt"))["expected"] == D(
+        "1.99"
+    )
+    settings.depop_light_shipping = D(".99")
+    assert parcel(light, settings=settings)["expected"] == D(".99")
+    assert parcel(item(marketplace="Depop", title="Nike cotton tee"))["expected"] == D(
+        "1.99"
+    )
+
+
+def test_weight_override_recalculates_shipping_without_storing_estimates(client):
+    from backend.app.database import Record, Session
+
+    previous = client.get("/api/settings").json()
+    try:
+        client.patch("/api/settings", json={"market_research": True})
+        payload = {
+            k: v
+            for k, v in item(marketplace="Depop", package_weight_oz="15.99").items()
+            if k not in ("discovered", "saved", "dismissed", "purchased")
+        }
+        response = client.post("/api/analyze", json=payload)
+        assert response.is_success, response.text
+        row_id = response.json()["id"]
+        assert response.json()["shipping"] == "1.99"
+        changed = client.patch(
+            f"/api/listings/{row_id}", json={"package_weight_oz": "16"}
+        )
+        assert changed.is_success, changed.text
+        assert changed.json()["shipping"] == "5.99"
+        assert (
+            client.patch(
+                f"/api/listings/{row_id}", json={"package_weight_oz": "0"}
+            ).status_code
+            == 422
+        )
+        with Session() as db:
+            assert db.get(Record, row_id).payload.get("shipping") is None
+    finally:
+        client.patch("/api/settings", json=previous)

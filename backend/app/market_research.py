@@ -54,6 +54,8 @@ CATEGORIES = [
 # Ground Advantage Commercial, effective Oct 4 2026: zone 1, zone 5, zone 8.
 POSTAGE = {
     ".5": ("7.33", "8.24", "8.95"),
+    ".75": ("7.33", "8.24", "8.95"),
+    ".9999375": ("7.33", "8.24", "8.95"),
     "1": ("8.01", "9.29", "11.22"),
     "2": ("8.39", "10.50", "13.42"),
     "3": ("9.04", "12.12", "16.30"),
@@ -74,7 +76,7 @@ TYPES = [
     ("dress", ("dress", "gown"), "2"),
     ("skirt", ("skirt", "skort"), "1"),
     ("tshirt", ("t shirt", "tee", "tshirt"), ".5"),
-    ("shirt", ("shirt", "button up", "button down", "flannel"), "1"),
+    ("shirt", ("shirt", "button up", "button down", "flannel"), ".75"),
     ("top", ("top", "blouse", "tank", "camisole", "crop"), ".5"),
     ("bag", ("bag", "handbag", "purse", "backpack"), "2"),
     ("hat", ("hat", "cap", "beanie"), ".5"),
@@ -135,7 +137,7 @@ def title_brand(item, brands):
 
 @lru_cache(maxsize=8192)
 def garment(title):
-    text = " " + normalized(title) + " "
+    text = (" " + normalized(title) + " ").replace(" dress shirt ", " shirt ")
     return next(
         (
             (name, weight)
@@ -169,26 +171,56 @@ def audience(item):
     return None
 
 
-def parcel(item):
-    _, weight = product_family(item)
-    if not weight or re.search(
+def parcel(item, market=None, settings=None):
+    _, category_weight = product_family(item)
+    explicit = item.get("package_weight_oz")
+    bundle = re.search(
         r"\b(bundle|lot|pairs|pieces|collection)\b", normalized(item["title"])
-    ):
+    )
+    if explicit is not None:
+        ounces = D(str(explicit))
+        weight_basis = "Supplied total packed weight, including packaging"
+    elif category_weight and not bundle:
+        ounces = D(category_weight) * 16
+        weight_basis = "Category-estimated total packed weight, including packaging allowance; weigh to confirm"
+    else:
+        return None
+    if ounces <= 0:
+        return None
+    market = market or item.get("marketplace")
+    if market == "Depop" and ounces <= 160:
+        amount = (
+            D(str(getattr(settings, "depop_light_shipping", "1.99")))
+            if ounces < 16
+            else D(str(getattr(settings, "depop_standard_shipping", "5.99")))
+        )
+        return {
+            "weight_lb": str(ounces / 16),
+            "weight_oz": str(ounces),
+            "low": min(amount, D(".99") if ounces < 16 else amount),
+            "expected": amount,
+            "high": max(amount, D("5.99") if ounces < 16 else D("6.49")),
+            "source": DEPOP_SHIPPING,
+            "basis": f"{weight_basis}: {ounces} oz. Editable Depop platform-label planning tier ({'under 1 lb' if ounces < 16 else '1–10 lb'}). Not a guaranteed published tariff; item price, promotions, dimensions and checkout can change the charge",
+        }
+    tier = next((key for key in POSTAGE if D(key) * 16 >= ounces), None)
+    if tier is None:
         return None
     return {
-        "weight_lb": weight,
-        "low": D(POSTAGE[weight][0]),
-        "expected": D(POSTAGE[weight][1]),
-        "high": D(POSTAGE[weight][2]),
+        "weight_lb": str(ounces / 16),
+        "weight_oz": str(ounces),
+        "low": D(POSTAGE[tier][0]),
+        "expected": D(POSTAGE[tier][1]),
+        "high": D(POSTAGE[tier][2]),
         "source": USPS,
-        "basis": "USPS commercial Ground Advantage zone 1–8, category-estimated packed weight; domestic non-oversize parcel; assumes access to commercial labels; platform checkout may be lower",
+        "basis": f"{weight_basis}: {ounces} oz. USPS commercial Ground Advantage zone 1–8; domestic non-oversize parcel; assumes commercial-label access; checkout may differ",
     }
 
 
 def costs(item, settings):
     value = {**item}
     assumptions = []
-    shipment = parcel(item)
+    shipment = parcel(item, settings=settings)
     price = item.get("current_bid") if item.get("auction") else item.get("asking_price")
     price = price if price is not None else item.get("asking_price")
 
@@ -227,7 +259,7 @@ def costs(item, settings):
                 "shipping",
                 shipment["expected"],
                 shipment["basis"] + "; checkout quote may differ",
-                USPS,
+                shipment["source"],
                 shipment["low"],
                 shipment["high"],
             )
@@ -298,7 +330,7 @@ def fee_for(market, item, resale, settings):
         and "Illustrative" not in original.assumptions
     ):
         return original
-    shipping = parcel(item)
+    shipping = parcel(item, market, settings)
     common = {
         "outbound": shipping["expected"] if shipping else original.outbound,
         "packaging": D(1),
@@ -311,7 +343,7 @@ def fee_for(market, item, resale, settings):
         common["source"] = DEPOP_SELLER
         common["outbound"] = D(0)
         common["assumptions"] = (
-            "US domestic, unboosted, buyer-paid Depop label. No seller shipping discount. Packaging remains seller-paid. Acquisition postage is a commercial-rate fallback until checkout."
+            "US domestic, unboosted, buyer-paid Depop label. No seller shipping discount. Packaging remains seller-paid. Acquisition postage uses editable packed-weight Depop planning tiers until checkout."
         )
         return Fee(rate=0, processing_rate=".033", fixed=".45", **common)
     if market == "Grailed":
@@ -527,7 +559,7 @@ def scenario(item, assumptions, fee, bound):
     value = {**item}
     for assumption in assumptions:
         value[assumption["field"]] = assumption[bound]
-    shipment = parcel(item)
+    shipment = parcel(item, "eBay")
     if shipment and fee.outbound > 0 and fee.source.startswith("https://"):
         fee = fee.model_copy(update={"outbound": shipment[bound]})
     return value, fee

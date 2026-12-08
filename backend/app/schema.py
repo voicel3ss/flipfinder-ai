@@ -91,6 +91,9 @@ class Product(Model):
 
 
 class Listing(Product):
+    package_weight_oz: (
+        Annotated[Decimal, Field(gt=0, le=1120, allow_inf_nan=False)] | None
+    ) = None
     physical_item_ref: Short | None = None
     original_price: Money | None = None
     highest_bid: Money | None = None
@@ -206,6 +209,8 @@ class Settings(Model):
     estimated_tax_rate: Rate = Decimal("0.10")
     estimated_cleaning: Money = Decimal("2")
     estimated_pickup: Money = Decimal("5")
+    depop_light_shipping: Money = Decimal("1.99")
+    depop_standard_shipping: Money = Decimal("5.99")
     asking_discount: Annotated[Decimal, Field(ge=0, le=Decimal("0.50"))] = Decimal(
         "0.15"
     )

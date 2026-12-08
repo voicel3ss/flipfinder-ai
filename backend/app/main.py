@@ -420,6 +420,7 @@ def asking_reference(identifier: int, space: Space = "personal", db=DB):
 
 
 class Adjustment(Model):
+    package_weight_oz: Money | None = None
     asking_price: Money | None = None
     shipping: Money | None = None
     buyer_fees: Money | None = None

@@ -303,6 +303,8 @@ const labels: Record<string, string> = {
   estimated_tax_rate: "Purchase tax planning rate (0–1)",
   estimated_cleaning: "Cleaning and repair allowance",
   estimated_pickup: "Local pickup travel allowance",
+  depop_light_shipping: "Depop under 1 lb shipping allowance",
+  depop_standard_shipping: "Depop 1–10 lb shipping allowance",
   asking_discount: "Asking-price negotiation discount (0–0.5)",
   scanner_vision_percent: "Scanner vision allocation (%)",
   concurrency: "Concurrent analyses",
@@ -446,7 +448,7 @@ export function Preferences({
             <p>
               Verified completed sales take priority. Asking-price estimates are
               provisional and show their source listings. Shipping estimates use
-              category weights and current carrier guidance. Confirm the
+              packed weights, editable Depop label tiers and carrier guidance. Confirm the
               checkout quote and your local tax rate.
             </p>
             <div className="formgrid">
@@ -455,6 +457,8 @@ export function Preferences({
                 "estimated_tax_rate",
                 "estimated_cleaning",
                 "estimated_pickup",
+                "depop_light_shipping",
+                "depop_standard_shipping",
                 "asking_discount",
               ])}
             </div>

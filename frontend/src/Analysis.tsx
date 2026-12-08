@@ -238,6 +238,7 @@ export function Analyzer() {
           {[
             ["asking_price", "Purchase price"],
             ["shipping", "Inbound shipping"],
+            ["package_weight_oz", "Packed weight (oz, including packaging)"],
             ["purchase_tax", "Purchase tax"],
             ["buyer_fees", "Buyer fees"],
             ["cleaning", "Cleaning and repairs"],
@@ -558,6 +559,7 @@ export function Detail({ id, close }: { id: number; close: () => void }) {
             {[
               ["asking_price", "Ask"],
               ["shipping", "Inbound shipping"],
+              ["package_weight_oz", "Packed weight (oz, including packaging)"],
               ["purchase_tax", "Purchase tax"],
               ["buyer_fees", "Buyer fees"],
               ["cleaning", "Repairs"],
